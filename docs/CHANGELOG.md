@@ -10,15 +10,43 @@ solo el registro de cambios.
 
 ## [Sin publicar]
 
-> **Alineado con:** Manual de Programación del Core de Vídeo **v2.9**
+> **Alineado con:** Manual de Programación del Core de Vídeo **v3.1**
 > (hardware de referencia `6502_board_v3`, con **setup de VRAM por hardware**). Ver
 > [`07-MANUAL-PROGRAMACION.md`](07-MANUAL-PROGRAMACION.md). Al recompilar el core,
 > revisa esa versión antes de dar por buena esta de la librería.
 >
-> Última revisión frente al core: commits `0ae9253`, `7ac602f`, `f8e2069`, `b2aff50`,
+> Última revisión frente al core: `e396a49` (2026-11-24). Anteriores: `0ae9253`, `7ac602f`, `f8e2069`, `b2aff50`,
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
-> `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de API: los últimos
-> commits son documentación de comportamiento.
+> `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
+
+### Reducción de tamaño
+
+- **Toda la biblioteca en ensamblador, un módulo por función**: 2280 → **1218 B** de
+  código y 38 → **0 B** de Zero Page propia (usa los temporales de cc65). La API no
+  cambia. Los ejemplos bajan entre 1,4 y 1,9 KB.
+- Sustituye a `video.s`, `collide.s` y `gfx*.c`. El `ptr` de Zero Page que importan
+  algunos juegos se conserva en `compat_ptr.s`.
+- `startup.s` pone a cero el BSS con menos código y sin Zero Page propia.
+- **Corregido:** `vc_box_overlap()`/`vc_box_contains()` devolvían basura en X.
+- Los tests de cajas usan la API pública; `cl_overlap`/`cl_point` ya no existen.
+- Verificado con 120.250 llamadas aleatorias frente a la versión anterior (VRAM,
+  OAM, paletas, registros, retornos y pila). `vc_clear_*_patterns` limpia ahora un
+  plano y luego el otro: mismo resultado final.
+
+### Actualización al core v3.1
+
+- **12 sprites por línea** (antes 8): `VC_SPRITES_PER_LINE` pasa a 12.
+- **Transparencia entre sprites**: gana el opaco de menor índice. Es automática.
+  Sustituye a lo indicado más abajo para el core `0ae9253`.
+- **`VC_STATUS_OVERFLOW`** se activa al llegar a 12 y se recalcula en cada línea.
+- **RAM de 32 KB**: `programa.cfg` coloca el BSS en `$4000-$7DFF` y la pila en
+  `$7E00-$7FFF`. El binario sigue en `$0800-$3DFF`, porque `$3E00-$3FFF` es la pila
+  del monitor v2.7.0. `startup.s` toma el tope de `__STACKSTART__` en vez de `$3DFF`
+  fijo: **copia ambos a la vez** en los juegos. ⚠️ Con un core de 16 KB este mapa no
+  funciona. Además, la pila ya no crece sobre el final de la zona del programa.
+- **Corregido:** `vc_clear_vram()` solo borra los patrones de fondo 0-7 y de sprite
+  0-2; la documentación decía que los borraba todos.
+- Manual del core v3.1 copiado. `$C005` (pulsadores) no es de vídeo y no entra en la API.
 
 ### Corregido
 

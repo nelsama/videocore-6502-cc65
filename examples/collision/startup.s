@@ -10,13 +10,8 @@
 
 .import _main
 .import __BSS_RUN__, __BSS_SIZE__
-.importzp c_sp
-
-; Variables temporales en zero page
-.segment "ZEROPAGE"
-ptr1:       .res 2
-ptr2:       .res 2
-count:      .res 2
+.import __STACKSTART__
+.importzp c_sp, ptr1
 
 .segment "STARTUP"
 
@@ -24,71 +19,44 @@ _init:
     ; Deshabilitar interrupciones durante init
     sei
     cld
-    
+
     ; Inicializar stack pointer del 6502
     ldx #$FF
     txs
-    
-    ; Inicializar stack pointer de CC65 (software stack)
-    ; Usar $3DFF como tope del stack
-    lda #<$3DFF
-    sta c_sp
-    lda #>$3DFF
-    sta c_sp+1
-    
-    ; Inicializar BSS a ceros
-    jsr zerobss
-    
-    ; Llamar a main
-    jsr _main
-    
-    ; Si main retorna, saltar al monitor en ROM
-    jmp $8000
 
-; ============================================
-; zerobss - Inicializa BSS a ceros
-; ============================================
-zerobss:
-    ; Si BSS_SIZE es 0, no hay nada que hacer
-    lda #<__BSS_SIZE__
-    ora #>__BSS_SIZE__
-    beq @done
-    
-    ; Inicializar puntero al inicio de BSS
+    ; Inicializar stack pointer de CC65 (software stack)
+    ; El tope lo define programa.cfg ($7FFF)
+    lda #<__STACKSTART__
+    sta c_sp
+    lda #>__STACKSTART__
+    sta c_sp+1
+
+    ; Inicializar BSS a ceros (ptr1 del runtime: no gasta Zero Page)
     lda #<__BSS_RUN__
     sta ptr1
     lda #>__BSS_RUN__
     sta ptr1+1
-    
-    ; Contador de bytes
-    lda #<__BSS_SIZE__
-    sta count
-    lda #>__BSS_SIZE__
-    sta count+1
-    
-    ; Llenar con ceros
-    ldy #0
     lda #0
-@loop:
+    tay
+    ldx #>__BSS_SIZE__
+    beq @resto
+@pagina:                    ; paginas completas
     sta (ptr1),y
-    
-    ; Incrementar puntero
-    inc ptr1
-    bne @skip
+    iny
+    bne @pagina
     inc ptr1+1
-@skip:
-    
-    ; Decrementar contador
-    lda count
-    bne @dec_low
-    dec count+1
-@dec_low:
-    dec count
-    
-    ; Verificar si terminamos
-    lda count
-    ora count+1
-    bne @loop
-    
-@done:
-    rts
+    dex
+    bne @pagina
+@resto:                     ; bytes sueltos (aqui Y = 0)
+    cpy #<__BSS_SIZE__
+    beq @listo
+    sta (ptr1),y
+    iny
+    bne @resto
+@listo:
+
+    ; Llamar a main
+    jsr _main
+
+    ; Si main retorna, saltar al monitor en ROM
+    jmp $8000

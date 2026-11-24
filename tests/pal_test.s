@@ -1,22 +1,19 @@
 ; ============================================================================
-; tests/pal_test.s - Test de host (sim65) de las rutinas de paleta (video.s)
+; tests/pal_test.s - Test de host (sim65) de las rutinas de paleta
 ; ============================================================================
 ; Verifica vc_pal_ptr, vc_pal_set y vc_pal_load con los registros de paleta
-; redirigidos a RAM ($F013-$F015, definidos en video.s bajo TEST_HOOKS).
+; redirigidos a RAM ($F013-$F015, definidos en la biblioteca bajo TEST_HOOKS).
 ;
-; Compilar y ejecutar (desde la raiz, con bash):
-;   ca65 -t sim6502 --cpu 6502 -D TEST_HOOKS -o build/video_sim.o src/video.s
-;   cl65 -t sim6502 -o build/test_pal.prg tests/pal_test.s build/video_sim.o
-;   sim65 build/test_pal.prg ; echo "exit=$?"
+; Ejecutar (desde la raiz, con bash):  sh tests/run.sh
 ;
 ; Devuelve en A el numero de caso que falla (0 = todos OK).
 ; ============================================================================
 
         .export _main
-        .export oam_write            ; requerida por video.s bajo TEST_HOOKS
+        .export oam_write            ; requerida por la biblioteca bajo TEST_HOOKS
         .import _vc_pal_ptr, _vc_pal_set, _vc_pal_load
 
-; Registros simulados (coinciden con TEST_HOOKS de video.s)
+; Registros simulados (coinciden con TEST_HOOKS de la biblioteca)
 PAL_PTR = $F013
 PAL_LO  = $F014
 PAL_HI  = $F015

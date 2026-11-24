@@ -35,7 +35,7 @@
  * 1. REGISTROS DEL CORE (acceso directo)
  * ===========================================================================
  * Con TEST_HOOKS (tests de host en sim65) los registros se redirigen a RAM
- * ($F000+), igual que hace video.s, para que el test pueda leer lo escrito.
+ * ($F000+), igual que hace vc.inc, para que el test pueda leer lo escrito.
  * En el 6502 real no existe RAM direccionable en $D800, y en sim65 escribir
  * ahi no tiene efecto observable. */
 
@@ -98,9 +98,13 @@
  * =========================================================================== */
 
 #define VC_STATUS_VBLANK      0x80  /* 1 = fuera de zona visible (seguro)    */
-#define VC_STATUS_OVERFLOW    0x40  /* 1 = >8 sprites en una línea            */
+#define VC_STATUS_OVERFLOW    0x40  /* 1 = línea con 12 o más sprites (*)     */
 #define VC_STATUS_SOLID_HIT   0x20  /* 1 = algún sprite tocó tile sólido      */
 #define VC_STATUS_VIDEO_READY 0x10  /* 1 = init de VRAM terminada             */
+
+/* (*) OVERFLOW se recalcula EN CADA LÍNEA y se activa al llegar a 12 aunque no
+ * se pierda ninguno. Leído en VBLANK solo informa de la línea 239; para otra
+ * línea hay que leerlo mientras se dibuja (manual del core, §B.5). */
 
 /* Bits de $D817 (SETUP_ST) */
 #define VC_SETUP_BUSY         0x01  /* 1 = setup de VRAM en curso             */
@@ -131,7 +135,7 @@
 #define VC_NUM_TILES          256   /* patrones de fondo                      */
 #define VC_NUM_SPRITE_PAT     64    /* patrones de sprite utilizables (0..63) */
 #define VC_NUM_SPRITES        32    /* slots de OAM                           */
-#define VC_SPRITES_PER_LINE   8     /* máximo por línea (OVERFLOW si se pasa) */
+#define VC_SPRITES_PER_LINE   12    /* máximo por línea (del 13.º no se ven)  */
 #define VC_MIN_SPACE          0x20  /* fuente ASCII $20-$7F ocupa estos tiles */
 
 /* Tile vacío: color 0 del fondo = transparente (se ve BG_COLOR).
@@ -281,7 +285,7 @@ void     vc_set_bgcolor(uint16_t rgb444);
 #define VC_COLL_POINT(dx, dy) ((((dy) & 7) << 3) | ((dx) & 7))
 
 /* ===========================================================================
- * 8. NÚCLEO EN ENSAMBLADOR (src/video.s)
+ * 8. PRIMITIVAS (un modulo .s por funcion)
  * ===========================================================================
  * Primitivas de bajo nivel. Son las funciones rápidas de acceso a VRAM/OAM.
  * =========================================================================== */
@@ -299,7 +303,7 @@ void     vc_wait_setup(void);       /* espera a que el setup termine         */
 
 /* --- Direccion lineal de una celda del tilemap: row*64 + col ---
  *
- * Version FUNCION de la macro VC_CELL. Cuesta 32 B en la libreria, pero con 8
+ * Version FUNCION de la macro VC_CELL. Cuesta 24 B en la libreria, pero con 8
  * usos de argumentos variables ahorra ~144 B en el binario del juego (la macro
  * repite el producto en CADA uso).
  *
@@ -368,7 +372,7 @@ void     vc_pal_set(uint8_t entrada, uint16_t rgb444);
 /* Carga 'count' colores RGB444 consecutivos desde un array (auto-incrementa). */
 void     vc_pal_load(uint8_t entrada, const uint16_t *colores, uint8_t count);
 
-/* --- Helpers de paleta (src/gfx.c): por (paleta, color) o paleta completa ---
+/* --- Helpers de paleta: por (paleta, color) o paleta completa ---
  * OJO: una entrada de paleta es COMPARTIDA. Cambiarla afecta a todo lo que la
  * use: los tiles graficos Y el texto de esa paleta. No es "el color del texto".
  * Truco: reserva una paleta entera para el texto y no la uses para graficos.
@@ -379,7 +383,7 @@ void     vc_pal_load_bg(uint8_t paleta, const uint16_t *colores4);
 void     vc_pal_load_spr(uint8_t paleta, const uint16_t *colores4);
 
 /* ===========================================================================
- * 9. CAPA DE ALTO NIVEL EN C (src/gfx.c)
+ * 9. CAPA DE ALTO NIVEL
  * =========================================================================== */
 
 /* --- Atributos por paleta/flags (wrapper cómodo) --- */
@@ -405,7 +409,7 @@ void     vc_sprite16_set(uint8_t first, uint16_t x, uint8_t y,
 /* --- Colisión --- */
 uint8_t  vc_solid_hit(void);                        /* flag global            */
 
-/* Cajas AABB (núcleo en ensamblador, src/collide.s). */
+/* Cajas AABB (núcleo en ensamblador, src/box_overlap.s). */
 typedef struct {
     uint16_t x, y;      /* esquina superior izquierda (X 9 bits, Y 8 bits)   */
     uint16_t w, h;      /* ancho y alto en píxeles lógicos                   */

@@ -3,7 +3,7 @@
  * examples/collision/main.c - Ejemplo de deteccion de colisiones
  * ============================================================================
  * Demuestra la API de colisiones de la biblioteca (nucleo en ensamblador,
- * src/collide.s):
+ * src/box_overlap.s):
  *
  *   - vc_box_t / vc_box_from_sprite()   construye cajas desde posiciones
  *   - vc_box_overlap(a, b)              solapamiento caja contra caja (AABB)

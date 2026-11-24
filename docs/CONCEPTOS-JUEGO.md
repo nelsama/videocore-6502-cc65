@@ -95,7 +95,7 @@ Diferencias con los tiles:
 | Posición | fija a la cuadrícula (columna/fila) | libre, en píxeles (X, Y) |
 | Cuántos | hasta 256 patrones, 2048 celdas | **32 sprites** a la vez |
 | Colores | 4 (según paleta de la celda) | 4 (según paleta del sprite) |
-| Por línea | ilimitados | **máx. 8 por línea horizontal** |
+| Por línea | ilimitados | **máx. 12 por línea horizontal** |
 | Tamaño | 8×8 | 8×8 (o 16×16 al doble) |
 
 ### OAM
@@ -123,17 +123,14 @@ una tabla de **32 entradas**. En este core cada entrada son **5 bytes**:
   muestra; hay que escribir su entrada en la OAM (X, Y, TILE, FLAGS, COLL).
 - **Y alto = sprite apagado.** No hay un "renderizar sí/no": pones su Y fuera de rango
   (≥ 248) y desaparece. Así se "desactivan" los sprites no usados.
-- **Prioridad:** si dos sprites se solapan, gana el de **menor índice** de OAM. Si un
+- **Prioridad:** si dos sprites se solapan, gana, píxel a píxel, el **opaco** de **menor índice** de OAM. Si un
   sprite debe tapar a otro, colócalo antes (índice menor).
 - **Transparencia:** el color 0 en un sprite es transparente (deja ver lo de detrás).
-- ⚠️ **No hay transparencia ENTRE sprites.** Donde el sprite de delante tiene un
-  píxel transparente se ve el **fondo**, nunca el sprite de detrás. El hardware no
-  compone dos capas de sprite: es como la NES. Por eso los personajes se diseñan como
-  **rejillas de 8×8 que no se pisan**, y las partes que "invaden" (un puño, un arma)
-  son celdas propias.
-- **8 sprites por línea:** si en una misma fila horizontal coinciden más de 8, el
-  hardware dibuja los primeros y **descarta el resto** de esa línea (afecta al flag
-  `OVERFLOW`).
+- **También hay transparencia ENTRE sprites.** Donde el sprite de delante tiene un
+  píxel transparente se ve el sprite de detrás; si no hay ninguno opaco, el fondo.
+- **12 sprites por línea:** si en una misma fila horizontal coinciden más de 12, el
+  hardware dibuja los primeros y **descarta el resto** de esa línea (el flag `OVERFLOW` se
+  activa ya al llegar a 12).
 - **X es de 9 bits (0-511)** para cubrir todo el ancho; el bit 8 va aparte, dentro de
   los flags. La biblioteca lo gestiona sola al mover el sprite.
 
@@ -310,7 +307,7 @@ variaciones sobre este esqueleto.
 | **VBLANK** | intervalo entre frames en que es seguro escribir VRAM/OAM |
 | **Setup de VRAM** | limpieza de toda la VRAM (+ recarga de la fuente) hecha por el hardware, sin recorrer celdas |
 | **COLL_POINT** | píxel del sprite que el hardware comprueba contra el fondo sólido |
-| **OVERFLOW** | flag: hubo más de 8 sprites en una línea y se descartaron algunos |
+| **OVERFLOW** | flag: la línea llegó a 12 sprites (el máximo); se recalcula en cada línea |
 | **Overscan** | el monitor recorta los bordes; las filas extremas pueden no verse |
 
 ---

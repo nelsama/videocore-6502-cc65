@@ -17,12 +17,12 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
    compone la imagen. La VRAM es **solo de escritura** (no se lee).
 2. **Toda escritura a VRAM/OAM/scroll/paletas va DENTRO del VBLANK.** Fuera de él
    aparecen franjas, sprites partidos y rasgado.
-3. **La RAM es el recurso escaso.** El código, los datos y el stack de cc65 salen
-   del mismo bloque (~14 KB). Mide en cada paso.
+3. **La RAM es el recurso escaso.** El binario (código y datos) dispone de
+   ~13,5 KB; el BSS, de otros 15,5 KB en la RAM alta. Mide en cada paso.
 4. **"Patrón" ≠ "tile".** El patrón es el dibujo (2 planos de 8 bytes); el tile es
    el índice. El tilemap guarda índices.
 5. **Lo que se mueve libre píxel a píxel → sprites. Lo que es rejilla o son
-   muchos → tiles.** Máx. **32 sprites**, **8 por línea**.
+   muchos → tiles.** Máx. **32 sprites**, **12 por línea**.
 6. **El estado del juego vive en RAM** (arrays propios). La VRAM solo lo refleja.
    Nunca "consultes la VRAM" para saber qué hay: guarda tú el estado.
 7. **Sin scroll**: deja el scroll a 0 y no uses bandas. Todo el juego cabe en la
@@ -82,8 +82,9 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 ## 1.4 Sprites (OAM)
 
 - **32 sprites**, cada uno de **8×8** nativo (o 16×16 con `SCALE2X`).
-- **Máximo 8 sprites por línea horizontal** (límite **duro** del chip); si se supera,
-  se descartan y el flag `OVERFLOW` se pone a 1. **Planifica el reparto por fila.**
+- **Máximo 12 sprites por línea horizontal**; del 13.º en adelante no se ven.
+  `OVERFLOW` se activa al llegar a 12 y se recalcula en cada línea: leído en VBLANK
+  solo informa de la línea 239. **Planifica el reparto por fila.**
 - El campo `TILE` del OAM es el **índice de patrón de SPRITE (0-63)**, un banco
   **aparte** del fondo. No confundir con un tile de fondo.
 - ⚠️ **Los patrones 0-2 no arrancan vacíos** (el core graba ahí arte de demo al
@@ -94,10 +95,9 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
   **un solo** patrón. Para un 16×16 real usa **4 sprites** de 8×8.
 - Coordenada **X de 9 bits (0-511)**; la biblioteca gestiona el bit 8.
 - `Y ≥ 248` **deshabilita** el sprite.
-- Prioridad: **gana el sprite de menor índice** de OAM.
-- ⚠️ **No hay transparencia ENTRE sprites.** Donde el de delante es transparente se
-  ve el **fondo**, no el sprite de detrás. Diseña los personajes como **rejillas de
-  8×8 que no se pisan**; las partes que invaden (un puño, un arma) son celdas propias.
+- Prioridad: **gana el sprite opaco de menor índice** de OAM.
+- **Hay transparencia ENTRE sprites.** Donde el de delante es transparente se ve el
+  sprite de detrás; si no hay ninguno opaco, el fondo.
 - **Flip**: `VC_SPR_FLIP_X` / `VC_SPR_FLIP_Y` funcionan de forma **fiable**.
   (En tiles de fondo el flip **no** es fiable.)
 
@@ -124,13 +124,12 @@ MiJuego/
 ```
 
 > **Al actualizar la biblioteca**, copia a la vez `lib/vc.lib` **y**
-> `include/video.h` (`config/programa.cfg` solo si cambia el mapa de memoria). Si
+> `include/video.h` (`config/programa.cfg` **y** `startup.s` si cambia el mapa de memoria). Si
 > copias uno sin el otro, el binario enlaza contra firmas viejas y falla al
 > compilar o, peor, escribe en el registro equivocado.
 >
-> Desde que `gfx.c` está dividido en módulos, actualizar la `vc.lib` puede
-> **reducir** el tamaño del juego (~400-500 B si no usa texto ni tilemaps): el
-> linker descarta los módulos que no referencies.
+> La biblioteca es un módulo por función: actualizar la `vc.lib` **reduce** el juego
+> (1-1,8 KB medidos), porque el linker descarta todo lo que no referencies.
 
 ## 2.2 Makefile mínimo
 
@@ -173,21 +172,23 @@ clean:
 |---|---|
 | `$0000-$00FF` | Zero Page (el monitor usa `$02-$1F`; el juego `$20-$7F`) |
 | `$0100-$01FF` | pila hardware del 6502 |
-| **`$0800-$3DFF`** | **programa**: código + RODATA + DATA + BSS |
-| `$3E00-$3FFF` | pila software de cc65 |
-| ⚠️ `$3FFE-$3FFF` | **flag de AUTOBOOT del monitor. No usar.** |
-| `$4000-$7FFF` | VRAM |
+| **`$0800-$3DFF`** | **binario**: código + RODATA + DATA |
+| ⚠️ `$3E00-$3FFF` | **pila software del monitor. No usar** (LOAD y ROM API) |
+| **`$4000-$7DFF`** | **BSS** (15,5 KB) |
+| `$7E00-$7FFF` | pila software de cc65 del programa |
 | `$8000-$BFFF` | ROM (monitor) |
 | `$C000-$C0xx` | I/O (GPIO joystick, UART, SPI, I2C, timer) |
 | `$D400-$D41F` | SID (sonido) |
-| `$D800-$D817` | **registros del Core de Vídeo** |
+| `$D800-$D818` | **registros del Core de Vídeo** |
 
 - Carga en **`$0800`** (`LOAD GAME 0800` / `R 0800`). **No cargues en `$0200`.**
-- Comprueba el fin del BSS tras cada compilación:
+- `programa.cfg` y `startup.s` van **juntos**: el segundo toma del primero el tope de
+  la pila (`__STACKSTART__`). Requiere el core con 32 KB de RAM (manual 3.1).
+- Comprueba el fin de DATA y BSS tras cada compilación:
   ```bash
   grep -A9 "^Segment list:" output/game.map
   ```
-  Si se pasa de `$3DFF` → `ld65: Segment 'BSS' overflows`. **Deja margen.**
+  El binario no puede pasar de `$3DFF` ni el BSS de `$7DFF` (`ld65: ... overflows`). **Deja margen.**
 
 ## 2.4 Esqueleto de `game.c`
 
@@ -429,7 +430,7 @@ cada N frames:
   (`col = x>>3`, `row = y>>3`) y consultar el array de vivos.
 - **Colisión bala↔jugador/UFO:** AABB (sprite-sprite).
 - **Sprites a usar:** nave (1), balas (2-3), explosiones (2), UFO (2). Respeta
-  **≤8 por línea**: limita los pools (p. ej. 2 misiles y 2 explosiones).
+  **≤12 por línea**: limita los pools (p. ej. 2 misiles y 2 explosiones).
 
 ## 5.3 Laberinto con movimiento píxel a píxel — **Pac-Man**
 
@@ -645,10 +646,11 @@ return 0;              /* startup.s hace jmp $8000 */
 | Recurso | Límite | Cómo gastarlo |
 |---|---|---|
 | Sprites (OAM) | 32 | jugador 1 + enemigos pocos + proyectiles limitados |
-| Sprites **por línea** | **8** | ⚠️ el más fácil de romper |
+| Sprites **por línea** | **12** | ⚠️ el más fácil de romper |
 | Patrones de fondo | 256 (fuente `$20-$7F`) | tus dibujos `$01-$1F`, `$80-$FF` |
 | Patrones de sprite | 64 | 1 por orientación/frame (flip ahorra) |
-| RAM | ~14 KB (`$0800-$3DFF`) | matriz de estado + objetos + strings |
+| RAM del binario | ~13,5 KB (`$0800-$3DFF`) | código + tablas + strings |
+| RAM de BSS | 15,5 KB (`$4000-$7DFF`) | matriz de estado + objetos |
 | Paletas de fondo | 4 (una es `BG_COLOR`) | reparte tonos entre 0/1/2 |
 | Paletas de sprite | 4 | colores por sprite vía índice del patrón |
 
@@ -662,7 +664,7 @@ distinto color en la **misma** paleta → 3 colores por paleta sin más patrones
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | **No se ve un tile** | Índice fuera de rango; dibujado en `$20-$7F` (fuente); índice 0 (transparente); atributo con paleta cuyo color es el fondo | Revisa tile, rango y paleta |
-| **No se ve un sprite** | OAM escrita fuera del VBLANK; `Y ≥ 248`; >8 en la línea; `TILE` ≥ 64 | VBLANK, Y válido, reparto de línea |
+| **No se ve un sprite** | OAM escrita fuera del VBLANK; `Y ≥ 248`; >12 en la línea; `TILE` ≥ 64 | VBLANK, Y válido, reparto de línea |
 | **Sprite partido / franjas** | Escritura fuera del VBLANK | Mueve todo dentro de `vc_wait_vblank()`…`vc_wait_vblank_end()` |
 | **Nada reacciona** | `.lib` o **bitstream del FPGA** desfasados | Recompara/regenera artefactos |
 | **El programa vuelve al monitor solo** | Basura en el UART con `'q'` | `flush_uart()` antes del bucle |
@@ -678,11 +680,11 @@ distinto color en la **misma** paleta → 3 colores por paleta sin más patrones
 # 10. Checklist antes de dar un juego por terminado
 
 - [ ] Compila con `make CC65_HOME=D:/cc65` desde Git Bash/cmd.
-- [ ] BSS **no** llega a `$3E00` (hay margen en `output/game.map`).
+- [ ] DATA **no** llega a `$3E00` ni BSS a `$7E00` (hay margen en `output/game.map`).
 - [ ] `setup_video()`: `wait_ready` → `vblank` → `clear_vram` → `bgcolor` → paletas → patrones.
 - [ ] **Todas** las escrituras de vídeo dentro del VBLANK.
 - [ ] Tiles propios fuera de `$20-$7F`.
-- [ ] Reparto de sprites **≤8 por línea** (revisado línea a línea).
+- [ ] Reparto de sprites **≤12 por línea** (revisado línea a línea).
 - [ ] Texto con **recorte** y centrado por cálculo; filas 1..28.
 - [ ] Entrada: `flush_uart()` antes del bucle; salida con `q`.
 - [ ] Colisiones coherentes con lo visible (hitbox ajustada).
@@ -791,7 +793,7 @@ VC_SPR_DISABLED (248)
 - Dibujar tiles propios dentro de `$20-$7F` (destruye la fuente).
 - Creer que un índice alto de OAM tiene prioridad (gana el **menor**).
 - Usar flip en tiles de fondo (no es fiable; usa sprites o 4 patrones).
-- Superponer >8 sprites en una línea horizontal.
+- Superponer >12 sprites en una línea horizontal.
 - Volver `main` sin limpiar (deja sprites/scroll/sonido).
 - Semilla de RNG fija (todo sale igual).
 - Olvidar `flush_uart()` (parece "reinicio").

@@ -1,0 +1,64 @@
+; ============================================================================
+; vc.inc - Definiciones comunes de los modulos en ensamblador
+; ============================================================================
+; CONVENCION DE LLAMADA (cc65): el ULTIMO parametro llega en A (8 bits) o A/X
+; (16 bits); los anteriores por el stack software (popa/popax, el mas cercano
+; al ultimo sale primero). Retorno en A (o A/X).
+;
+; El puerto indirecto NO auto-incrementa, pero $D800/$D801 conservan su valor.
+;
+; Un archivo .s por funcion (o grupo que comparte codigo): el linker descarta
+; por archivo .o, asi cada juego solo paga lo que usa.
+;
+; Con TEST_HOOKS los registros se redirigen a RAM ($F000+) para sim65.
+; ============================================================================
+        .include "vc_zp.inc"
+        .import popa, popax
+
+.ifdef TEST_HOOKS
+VID_BASE        = $F000
+.else
+VID_BASE        = $D800
+.endif
+VID_ADDR_LO     = VID_BASE + $00
+VID_ADDR_HI     = VID_BASE + $01
+VID_DATA        = VID_BASE + $02
+VID_STATUS      = VID_BASE + $03
+VID_SCROLL_X_LO = VID_BASE + $04
+VID_SCROLL_X_HI = VID_BASE + $05
+VID_SCROLL_Y_LO = VID_BASE + $06
+VID_SCROLL_Y_HI = VID_BASE + $07
+VID_RASTER_L0   = VID_BASE + $09
+VID_BAND2_X_LO  = VID_BASE + $0A
+VID_BAND2_X_HI  = VID_BASE + $0B
+VID_BAND2_Y_LO  = VID_BASE + $0C
+VID_BAND2_Y_HI  = VID_BASE + $0D
+VID_RASTER_L1   = VID_BASE + $0E
+VID_PAL_PTR     = VID_BASE + $13
+VID_PAL_LO      = VID_BASE + $14
+VID_PAL_HI      = VID_BASE + $15
+VID_SETUP       = VID_BASE + $16
+VID_SETUP_ST    = VID_BASE + $17
+VID_FONT_COLOR  = VID_BASE + $18
+
+AREA_TILEMAP    = $00
+AREA_ATTR       = $40
+AREA_PAT_BG0    = $80
+AREA_PAT_BG1    = $A0
+AREA_OAM        = $C0
+AREA_PAT_SPR0   = $C8
+AREA_PAT_SPR1   = $E8
+
+VC_SPR_XBIT8    = $04
+VC_SPR_DISABLED = 248
+ST_SOLID        = $20
+ST_READY        = $10
+SCREEN_COLS     = 40
+SCREEN_ROWS     = 30
+
+; Truco: BIT abs, salta los 2 bytes siguientes (lee una direccion de ZP: inocuo)
+.macro SKIP2
+        .byte $2C
+.endmacro
+
+        .segment "CODE"

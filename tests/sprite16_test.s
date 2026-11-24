@@ -1,22 +1,19 @@
 ; ============================================================================
-; tests/sprite16_test.s - Test de host (sim65) de vc_sprite16_set (video.s)
+; tests/sprite16_test.s - Test de host (sim65) de vc_sprite16_set
 ; ============================================================================
-; Compila video.s con -D TEST_HOOKS: alli NO se define oam_write y la importa;
+; Compila la biblioteca con -D TEST_HOOKS: alli NO se define oam_write y la importa;
 ; este test aporta su propia oam_write que registra cada (campo, dato) en un log.
 ; Asi se verifica TODO lo que escribe vc_sprite16_set.
 ;
-; Compilar y ejecutar (desde la raiz, con bash):
-;   ca65 -t sim6502 --cpu 6502 -D TEST_HOOKS -o build/video_sim.o src/video.s
-;   cl65 -t sim6502 -o build/sprite16_test.prg tests/sprite16_test.s build/video_sim.o
-;   sim65 build/sprite16_test.prg ; echo "exit=$?"
+; Ejecutar (desde la raiz, con bash):  sh tests/run.sh
 ;
 ; Devuelve en A el numero de caso que falla (0 = todos OK).
 ; ============================================================================
 
         .export _main
-        .export oam_write          ; sustituye al de video.s bajo TEST_HOOKS
+        .export oam_write          ; sustituye al de la biblioteca bajo TEST_HOOKS
         .import _vc_sprite16_set
-        .importzp VC_SPRIDX, VC_FIELD
+        .include "vc_zp.inc"
 
         .segment "ZEROPAGE"
 logcnt:  .res 1
@@ -29,7 +26,7 @@ log:     .res 80
         .segment "CODE"
 
 ; ---------------------------------------------------------------------------
-; oam_write: SUSTITUTO del de video.s bajo TEST_HOOKS.
+; oam_write: SUSTITUTO del de la biblioteca bajo TEST_HOOKS.
 ;   Entrada: A = dato ; VC_SPRIDX = sprite ; VC_FIELD = campo.
 ;   Registra (campo, dato) en log[cnt*2].
 ; ---------------------------------------------------------------------------
@@ -43,6 +40,7 @@ oam_write:
         lda tdata
         sta log+1,y            ; log[n+1] = dato
         inc logcnt
+        inc VC_FIELD
         rts
 
 ; ---------------------------------------------------------------------------

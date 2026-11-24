@@ -1,6 +1,6 @@
 # Biblioteca del Core de Vídeo (`vc`)
 
-Librería en **C** con núcleo optimizado en **ensamblador** para programar juegos
+Librería para **C** (cc65) escrita en **ensamblador** para programar juegos
 sobre el Core de Vídeo de un computador 6502 (Sipeed Tang Nano 9K / Gowin GW1NR-9).
 
 Cubre todas las capacidades del core: **tiles + tilemap, sprites (OAM), scroll,
@@ -9,7 +9,7 @@ programables** (incluido el color de fondo global) y **setup de VRAM por hardwar
 
 > **Referencia de hardware:** el comportamiento del core (registros, semántica,
 paletas, límites) se documenta en el *Manual de Programación del Core de Vídeo*,
-(v2.8, hardware `6502_board_v3`), incluido en este repositorio como
+(v3.1, hardware `6502_board_v3`), incluido en este repositorio como
 [`docs/07-MANUAL-PROGRAMACION.md`](docs/07-MANUAL-PROGRAMACION.md). La librería
 lo refleja y encapsula; no se necesita conocer el VHDL.
 
@@ -19,13 +19,9 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 .
 ├── src/
 │   ├── video.h         # API pública: registros, constantes y prototipos
-│   ├── video.s         # Núcleo en ensamblador (puerto indirecto, VBLANK, sprites)
-│   ├── collide.s       # Núcleo de colisiones AABB en ensamblador
-│   ├── gfx.c           # Alto nivel: sprites, cajas AABB, colisión
-│   ├── gfx_vram.c      # vc_clear_vram, vc_set_font_color, vc_cell
-│   ├── gfx_tiles.c     # Atributos de celda y carga de tiles
-│   ├── gfx_text.c      # Modo texto
-│   └── gfx_pal.c       # Paletas programables
+│   ├── vc.inc          # Registros y constantes comunes (asm)
+│   ├── vc_zp.inc       # Zero Page: temporales del runtime de cc65
+│   └── *.s             # Un módulo en ensamblador por función o grupo
 ├── config/
 │   └── programa.cfg    # Configuración del linker
 ├── docs/
@@ -54,7 +50,7 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │       ├── main.c
 │       ├── startup.s
 │       └── makefile
-├── tests/              # Tests unitarios de los núcleos asm (sim65)
+├── tests/              # Tests unitarios de la biblioteca (sim65)
 │   ├── run.sh
 │   ├── collide_test.s
 │   ├── sprite_test.s
@@ -62,7 +58,9 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   ├── pat_base_test.s
 │   ├── spr_load_test.s
 │   ├── pal_test.s
-│   └── humano_test.s
+│   ├── humano_test.s
+│   ├── disable_test.s
+│   └── fontcolor_test.s
 ├── makefile            # Compila la biblioteca (output/vc.lib)
 └── README.md
 ```
@@ -147,7 +145,7 @@ la documentación.
 
 ## Tests
 
-Los núcleos en ensamblador tienen tests unitarios que se ejecutan con `sim65`
+La biblioteca tiene tests unitarios que se ejecutan con `sim65`
 (sin hardware):
 
 ```sh

@@ -1,13 +1,13 @@
 # Biblioteca del Core de Vídeo (`vc`)
 
-Librería en **C** con núcleo optimizado en **ensamblador** para programar juegos
+Librería para **C** (cc65) escrita en **ensamblador** para programar juegos
 sobre el Core de Vídeo del computador 6502 (Sipeed Tang Nano 9K / Gowin GW1NR-9).
 Implementa todas las capacidades del core: tiles + tilemap, sprites (OAM), scroll,
 split de raster, modo texto, colisión sprite↔tile y paletas programables.
 
 > **Referencia de hardware:** el comportamiento del core (registros, semántica,
 > paletas, límites) se documenta en el *Manual de Programación del Core de Vídeo*
-> (v2.8, hardware `6502_board_v3`), incluido en este repositorio como
+> (v3.1, hardware `6502_board_v3`), incluido en este repositorio como
 > [`07-MANUAL-PROGRAMACION.md`](07-MANUAL-PROGRAMACION.md). Esta librería lo refleja
 > y encapsula su API; no se necesita conocer el VHDL del core.
 
@@ -16,14 +16,9 @@ split de raster, modo texto, colisión sprite↔tile y paletas programables.
 | Archivo | Rol |
 |---------|-----|
 | `src/video.h` | API pública: registros, constantes y prototipos |
-| `src/video.s` | Núcleo en ensamblador: puerto indirecto, VBLANK, volcados masivos |
-| `src/collide.s` | Núcleo en ensamblador: colisiones AABB |
-| `src/gfx.c` | Alto nivel en C: sprites, cajas AABB, `vc_solid_hit` |
-| `src/gfx_vram.c` | `vc_clear_vram`, `vc_set_font_color`, `vc_cell` |
-| `src/gfx_tiles.c` | Atributos de celda y carga de tiles |
-| `src/gfx_text.c` | Modo texto |
-| `src/gfx_pal.c` | Paletas programables |
-| `output/vc.lib` | Biblioteca estática reutilizable (`video.o`, `collide.o` y los `gfx*.o`) |
+| `src/vc.inc`, `src/vc_zp.inc` | Registros, constantes y Zero Page comunes (asm) |
+| `src/*.s` | Un módulo en ensamblador por función o grupo que comparte código |
+| `output/vc.lib` | Biblioteca estática reutilizable |
 
 ## Compilación
 
@@ -136,11 +131,13 @@ vc_clear_vram();   /* setup por hardware: limpia VRAM + recarga la fuente */
 
 `vc_clear_vram()` usa el **setup de VRAM por hardware** del core (`$D816`/`$D817`),
 la misma máquina que inicializa la VRAM al arrancar. Limpia tilemap y atributos,
-borra los patrones de fondo y de sprite, **vuelve a expandir la fuente de texto**
+borra los patrones de fondo 0-7 y de sprite 0-2, **vuelve a expandir la fuente de texto**
 y deshabilita los 32 sprites. Todo en **~120-275 µs** (en vez del bucle celda a
 celda, que tardaría ~ms). Es la forma recomendada de **cambiar de escena**.
 
-> ⚠️ **`vc_clear_vram()` borra los patrones** (los de fondo y los de sprite). El
+> ⚠️ **`vc_clear_vram()` borra solo los patrones de fondo 0-7 y de sprite 0-2.**
+> Los de fondo 8-31 y 128-255 y los de sprite 3-63 **se conservan** (si quieres
+> vaciarlos, `vc_clear_bg_patterns()`/`vc_clear_spr_patterns()`). El
 > setup **recarga la fuente** `$20-$7F` automáticamente, así que el texto sigue
 > disponible tras limpiar. **Pero si habías dibujado tus propios tiles en
 > `$20-$7F`, se pierden** (ese rango siempre vuelve a ser la fuente).
@@ -153,7 +150,7 @@ Funciones individuales (no usan el setup; control fino):
 
 | Función | Descripción |
 |---------|-------------|
-| `vc_clear_vram()` | Setup HW: limpia tilemap+attrs+patrones, recarga fuente, OAM off |
+| `vc_clear_vram()` | Setup HW: limpia tilemap+attrs+patrones bg 0-7/spr 0-2, recarga fuente, OAM off |
 | `vc_fill_tilemap(tile)` | Rellena las 2048 celdas del tilemap con `tile` |
 | `vc_clear_attr()` | Atributos a 0 (paleta 0, sin flags) |
 | `vc_clear_bg_patterns()` | Los 256 patrones de fondo a 0 ⚠️ borra la fuente (recuperable con `vc_clear_vram()`) |
@@ -477,7 +474,7 @@ Puntos de colisión: `VC_COLL_TOPLEFT`, `VC_COLL_CENTER`, `VC_COLL_FEET`,
 > flag ocupa **16×16** en pantalla leyendo **un único patrón** (cada fila y columna
 > se repite). No lee `patron+1/+2/+3`. Para un 16×16 real (4 dibujos distintos) usa
 > **4 sprites** de 8×8 (lo que hace `vc_sprite16_set`). El sprite 2× sigue ocupando
-> **1 slot** de los 8 por línea.
+> **1 slot** de los 12 por línea.
 
 > ⚠️ **`vc_sprite16_set()` fija `COLL = centro` (`$24`) en los 4 cuadrantes.**
 > El centro **no es un punto neutro**: cae 4 px dentro del sprite y, si el objeto
@@ -543,7 +540,7 @@ if (vc_solid_hit()) { /* algún sprite tocó un tile sólido este frame */ }
 **Colisión sprite↔sprite (software, núcleo en asm):**
 
 El hardware no tiene colisión sprite↔sprite. La biblioteca la resuelve con cajas
-AABB, con el núcleo de comparación en ensamblador (`src/collide.s`, rápido):
+AABB, con el núcleo de comparación en ensamblador (`src/box_*.s`, rápido):
 
 ```c
 vc_box_t a, b;
@@ -717,71 +714,46 @@ int main(void) {
 
 ## Detalles de implementación
 
-### Qué está en C y qué en ensamblador
+### Organización del código
 
-Por rendimiento, el núcleo crítico está en asm; el resto en C. Esta tabla
-orienta a quien busque el código de cada función:
+Toda la biblioteca está en ensamblador, con **un archivo `.s` por función** (o por
+grupo que comparte código). cc65 descarta por archivo `.o`, así que cada programa
+enlaza solo las funciones que llama.
 
-| Función | Archivo | Motivo |
-|---------|---------|--------|
-| `vc_wait_ready/vblank/vblank_end`, `vc_status` | `video.s` | Espera en bucle (rápido) |
-| `vc_wait_setup` | `video.s` | Polling del setup de VRAM |
-| `vc_write`, `vc_put_cell`, `vc_put_attr` | `video.s` | Puerto indirecto (caliente) |
-| `vc_load_bg_pattern`, `vc_load_spr_pattern` | `video.s` | Carga de gráficos |
-| `vc_oam_put`, `vc_sprite_move`, `vc_sprite_set`, `vc_sprite16_set` | `video.s` | Sprites (cada frame) |
-| `vc_fill_tilemap`, `vc_copy_tilemap`, `vc_copy_attr`, `vc_clear_*` | `video.s` | Volcados masivos |
-| `vc_set_scroll_*`, `vc_set_raster`, `vc_set_band*` | `video.s` | Escritura de registros |
-| `vc_pal_ptr`, `vc_pal_set`, `vc_pal_load` | `video.s` | Registros de paleta (bajo nivel) |
-| `vc_box_overlap`, `vc_box_contains` | `collide.s` + `gfx.c` | Núcleo AABB en asm; wrapper C |
-| `vc_clear_vram` | `gfx_vram.c` | Setup por hardware, poco frecuente |
-| `vc_text_init`, `vc_put_char`, `vc_put_str(_pal)` | `gfx_text.c` | No crítico, más legible en C |
-| `vc_set_cell_attr`, `vc_free_cell` | `gfx_tiles.c` | Helpers triviales |
-| `vc_sprite_disable` | `gfx.c` | Helper trivial |
-| `vc_pal_set_bg/spr`, `vc_pal_load_bg/spr` | `gfx_pal.c` | Helpers de paleta por (pal,color) |
-| `vc_solid_hit`, `vc_box_from_sprite` | `gfx.c` | Orquestación |
-| `vc_load_tiles`, `vc_blit_screen` | `gfx_tiles.c` | Orquestación |
-
-> `vc_clear_vram()` dispara el **setup de VRAM por hardware** (`$D816`) y espera a
-> que termine; el trabajo pesado lo hace el core, no el CPU.
-
-**Regla:** si se llama una vez por frame por objeto (sprites, colisiones, puerto
-indirecto), está en asm. Si es arranque o helpers, está en C.
-
-### Núcleo en ensamblador (`video.s`, `collide.s`)
-
-Las rutinas sensibles al rendimiento viven en ensamblador:
-
-- **`video.s`**: acceso a VRAM/OAM (puerto indirecto), VBLANK, volcados masivos,
-  y las funciones de sprite (`vc_sprite_move`, `vc_sprite_set`,
-  `vc_sprite16_set`, `vc_oam_put`).
-- **`collide.s`**: núcleo AABB de colisiones (`cl_overlap`, `cl_point`).
-
-Los módulos `gfx*.c` conservan lo que no es crítico. Están separados para que
-el linker descarte los que un juego no use (ver *Coste de tamaño*).
+| Archivo | Funciones |
+|---------|-----------|
+| `put_cell.s` | `vc_put_cell`, `vc_put_char`, `vc_put_attr` (y la interna `vc_cellwr`) |
+| `put_str.s` | `vc_put_str`, `vc_put_str_pal` |
+| `load_pattern.s` | `vc_load_bg_pattern`, `vc_load_spr_pattern` (y `vc_patwr`) |
+| `copy_map.s` | `vc_copy_tilemap`, `vc_copy_attr` |
+| `band_scroll.s` | `vc_set_band2_scroll`, `vc_set_band3_scroll` |
+| `oam.s` | `vc_oam_put` (y `oam_write`, que usan las de sprite) |
+| `pal_set_bank.s`, `pal_load_bank.s` | `vc_pal_set_bg/spr`, `vc_pal_load_bg/spr` |
+| `fill.s`, `cell_next.s` | rutinas internas compartidas |
+| `compat_ptr.s` | símbolo `ptr` para juegos con su propio `text.s` |
+| el resto | una función por archivo, con su nombre abreviado (`vc_sprite_move` → `sprite_move.s`) |
 
 Notas:
 
-- El puerto indirecto no auto-incrementa: cada escritura reescribe `$D800/$D801`.
-  Los volcados masivos lo hacen una vez por página de 256 bytes.
-- Las funciones de sprite usan una subrutina interna `oam_write` (byte =
-  `spr*5 + campo`) para no repetir código.
-- `calc_pat_base`/`calc_pat_dir` calculan `índice*8 + fila` en 16 bits (necesario
-  para tiles ≥ 32).
-- Zero Page propia del driver + del módulo de colisiones (~33 bytes), declarada
-  en el segmento `ZEROPAGE`, situada antes de la ZP del runtime.
+- **La biblioteca no reserva Zero Page**: usa `ptr1-ptr3` y `tmp1-tmp4` del runtime
+  de cc65. Desde C es transparente. Si llamas a `vc_*` desde **ensamblador**, no
+  guardes nada en ellos a través de la llamada (es el convenio normal de cc65).
+- El puerto indirecto no auto-incrementa, pero `$D800`/`$D801` conservan su valor:
+  solo se reescribe el que cambia.
+- `oam_write` escribe A en `VC_SPRIDX*5 + VC_FIELD` e incrementa `VC_FIELD`.
 
-### Tests de los núcleos asm
+### Tests de la biblioteca
 
-Los núcleos tienen tests unitarios con `sim65` (sin hardware):
+La biblioteca tiene tests unitarios con `sim65` (sin hardware):
 
 ```sh
 sh tests/run.sh
 ```
 
-`video.s` se puede ensamblar con `-D TEST_HOOKS` para **redirigir los registros
-`$D800-$D812` a RAM** y poder verificar lo escrito. Ver [`tests/README.md`](../tests/README.md).
+Los módulos se pueden ensamblar con `-D TEST_HOOKS` para **redirigir los registros
+`$D800-$D818` a RAM** y poder verificar lo escrito. Ver [`tests/README.md`](../tests/README.md).
 
-### Convención de llamada cc65 (importante si tocas `video.s`)
+### Convención de llamada cc65 (importante si tocas los `.s`)
 
 Este es el punto que más errores causa al escribir asm llamado desde C. cc65 (sin
 `__fastcall__` explícito) **no** pasa todos los argumentos por el stack:
@@ -826,43 +798,30 @@ escribiendo el sprite en vez del dato) están documentadas en
 |-------|-----|
 | `$0002-$001F` | Zero Page del Monitor (NO USAR) |
 | `$0020-$00xx` | ZP del driver de vídeo + runtime CC65 |
-| `$0800-$3DFF` | RAM del programa (código, datos, BSS) |
-| `$3E00-$3FFF` | Stack de CC65 |
-| `$D800-$D815` | Registros del Core de Vídeo |
+| `$0800-$3DFF` | Binario del programa (código, RODATA, DATA) |
+| `$3E00-$3FFF` | Pila software del **monitor** (NO USAR: la usan LOAD y la ROM API) |
+| `$4000-$7DFF` | BSS del programa (15,5 KB) |
+| `$7E00-$7FFF` | Stack de CC65 del programa |
+| `$D800-$D818` | Registros del Core de Vídeo |
 | `$BF00-$BFED` | ROM API del monitor |
 
 ### Coste de tamaño
 
-La capa de alto nivel está **dividida en módulos `.o`** para que el linker
-**descarte lo que un juego no use** (cc65 descarta por archivo, no por función):
+La biblioteca completa son **1218 B** de código (antes 2280) y **0 B** de Zero Page
+propia (antes 38), pero un programa solo enlaza los módulos que usa.
 
-| Módulo | Código | Qué contiene |
-|--------|--------|--------------|
-| `video.o` | 1050 B | núcleo asm: VRAM, sprites, paletas, scroll |
-| `gfx.o` | 360 B | sprites (`vc_sprite_disable`), cajas AABB, `vc_solid_hit` |
-| `gfx_text.o` | 263 B | modo texto |
-| `gfx_tiles.o` | 234 B | atributos de celda, carga de tiles |
-| `collide.o` | 170 B | AABB en asm |
-| `gfx_pal.o` | 145 B | paletas programables |
-| `gfx_vram.o` | 58 B | `vc_clear_vram`, `vc_set_font_color`, `vc_cell` |
-| **Total** | **2280 B** | 38 B de Zero Page |
+| Ejemplo | Antes | Ahora |
+|---|---|---|
+| `demo` | 6031 B | 4351 B |
+| `collision` | 5852 B | 4090 B |
+| `animation` | 3970 B | 2032 B |
+| `palette` | 3807 B | 2405 B |
 
-Un juego que no use texto ni tilemaps se ahorra **~500 B** frente a tenerlo todo
-en un módulo. Medido: `examples/palette` bajó de 4240 a **3807 B** (−433 B) al
-descartar `gfx.o` entero.
+Parte del ahorro viene del runtime: al no quedar código C en la biblioteca, el
+linker deja fuera las rutinas auxiliares de cc65 que solo usaba ella.
 
-Binarios de ejemplo: **2632 B** uno mínimo, 3807–6031 B los de `examples/`.
-
-> ⚠️ **El descarte es por módulo `.o`, no por función.** Usar **una** función de
-> `gfx_text.o` arrastra las 263 B completas. Por eso los módulos agrupan
-> funciones que se usan juntas.
-
-> Las **dependencias entre módulos** están cortadas a propósito: `gfx_text.c`
-> llama a `vc_put_attr` (asm) en vez de `vc_set_cell_attr`, para no arrastrar
-> `gfx_tiles.o` solo por escribir texto con color.
-
-El archivo `vc.lib` en disco es mayor (~29 KB) porque incluye la tabla de
-símbolos, que no va al binario final.
+El archivo `vc.lib` en disco es mayor porque incluye la tabla de símbolos, que no
+va al binario final.
 
 ---
 
@@ -926,7 +885,7 @@ VC_WRITE(area, addr, data)
 
 > **`VC_CELL` frente a `vc_cell()`.** La macro repite el producto en **cada** uso
 > (~45 B con argumentos variables), pero se pliega a cero si son constantes. La
-> función paga 32 B una vez y cada uso es un `jsr`. Regla:
+> función paga 24 B una vez y cada uso es un `jsr`. Regla:
 >
 > | Situación | Usar |
 > |---|---|
@@ -954,12 +913,19 @@ texto y colisiones. Úsala como plantilla. El resto de ejemplos
   (0-29), pero la fila 0 se ve desplazada por el pipeline y la **fila 29 puede
   quedar fuera** por overscan. **Usa las filas 1..28** para contenido crítico
   (HUD, marcadores); deja 0 y 29 como margen.
-- Máx. **8 sprites por línea** (si se supera, `OVERFLOW` y se pierde alguno).
+- Máx. **12 sprites por línea** (`VC_SPRITES_PER_LINE`). Del 13.º en adelante no se
+  ven. Cuentan todos los que cruzan la línea en Y, aunque sean transparentes o estén
+  fuera de pantalla en X.
+- **`VC_STATUS_OVERFLOW`** se activa al **llegar** a 12 y se recalcula **en cada
+  línea**: leído en VBLANK solo informa de la línea 239.
+- **Hay transparencia entre sprites**: donde el de delante es color 0 se ve el de
+  detrás. En cada píxel gana el sprite **opaco** de menor índice, y después se aplica
+  **su** `VC_SPR_PRIO` frente al fondo.
 - **32 sprites** en OAM, **64 patrones** de sprite, **256** de fondo.
 - La VRAM es **solo de escritura**: mantén tu propia copia del texto/mapa en RAM.
 - Colisión sprite↔sprite: **software** (`vc_box_overlap`/`vc_box_contains`).
 - Colisión sprite↔tile: flag **global** (`vc_solid_hit`); el software decide quién.
-- **`vc_clear_vram()` borra los patrones** (y recarga la fuente `$20-$7F`). Si el
+- **`vc_clear_vram()` borra los patrones de fondo 0-7 y de sprite 0-2** (y recarga la fuente `$20-$7F`). Si el
   juego dibuja tiles propios en ese rango, los pierde; usa `$00-$1F` y `$80-$FF`
   para gráficos si necesitas texto.
 - La fila 0 del tilemap se ve desplazada por el pipeline: resérvala para HUD y

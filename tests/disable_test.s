@@ -10,10 +10,7 @@
 ; Este test fija X antes de deshabilitar y comprueba que X y el bit 8 se ponen
 ; a 0, ademas de Y y COLL.
 ;
-; Compilar y ejecutar (desde la raiz, con bash):
-;   ca65 -t sim6502 --cpu 6502 -D TEST_HOOKS -o build/video_sim.o src/video.s
-;   cl65 -t sim6502 -o build/disable_test.prg tests/disable_test.s build/video_sim.o
-;   sim65 build/disable_test.prg ; echo "exit=$?"
+; Ejecutar (desde la raiz, con bash):  sh tests/run.sh
 ;
 ; Devuelve en A el numero de caso que falla (0 = todos OK).
 ; ============================================================================
@@ -22,7 +19,7 @@
         .export oam_write
         .import _vc_oam_put, _vc_sprite_disable
         .import pusha
-        .importzp VC_SPRIDX, VC_FIELD, VC_TILE, VC_TMP
+        .include "vc_zp.inc"
 
 VID_ADDR_LO = $F000
 VID_ADDR_HI = $F001
@@ -51,6 +48,7 @@ oam_write:
         sta VID_ADDR_HI
         lda VC_TILE
         sta VID_DATA
+        inc VC_FIELD
 
         ldx LOG_N
         cpx #32               ; log lleno (16 pares)

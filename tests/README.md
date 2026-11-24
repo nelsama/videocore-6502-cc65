@@ -1,7 +1,7 @@
-# Tests unitarios de los núcleos en ensamblador
+# Tests unitarios de la biblioteca
 
 Tests que validan el comportamiento de las rutinas escritas en ensamblador
-(`src/video.s`, `src/collide.s`) **sin hardware**, usando `sim65` (el simulador
+(`src/*.s`) **sin hardware**, usando `sim65` (el simulador
 de 6502 que viene con cc65).
 
 ## Por qué
@@ -32,11 +32,11 @@ del caso que falla).
 
 ## Cómo funcionan
 
-- **`collide_test.s`** — carga cajas y llama a `cl_overlap`/`cl_point`,
+- **`collide_test.s`** — carga cajas y llama a `vc_box_overlap`/`vc_box_contains`,
   comprobando 7 casos conocidos.
-- **`sprite_test.s`** y **`sprite16_test.s`** — ensamblan `video.s` con
+- **`sprite_test.s`** y **`sprite16_test.s`** — enlazan la biblioteca ensamblada con
   `-D TEST_HOOKS`, que **redirige los registros del puerto indirecto**
-  (`$D800-$D812`) a RAM (`$F000+`) y hace que `oam_write` lo aporte el test. Así
+  (`$D800-$D818`) a RAM (`$F000+`) y hace que `oam_write` lo aporte el test. Así
   el test puede leer lo que la rutina escribió. `sprite_test.s` incluye además
   los casos que verifican que `vc_oam_put` escribe **el dato** y no el sprite.
 - **`pat_base_test.s`** — verifica la dirección de patrón `tile*8+fila` para
@@ -45,8 +45,7 @@ del caso que falla).
   la dirección correcta del banco (`$C8`/`$E8`, `spr*8+fila`).
 - **`humano_test.s`** — comprueba que `vc_sprite_set` escribe los 5 campos y que
   el campo `TILE` recibe el valor correcto (dirección `spr*5 + 2`).
-- **`disable_test.s`** — enlaza **`gfx.c` de verdad** (compilado para sim65), no un
-  shim, y registra las escrituras OAM para verificar los 4 campos que
+- **`disable_test.s`** — enlaza la función de verdad, no un shim, y registra las escrituras OAM para verificar los 4 campos que
   `vc_sprite_disable()` debe dejar a cero (o a `248` en `Y`).
 
 ## Añadir un test nuevo
@@ -54,5 +53,5 @@ del caso que falla).
 1. Escribe `tests/mi_test.s` con `_main` que devuelva 0 si pasa, o N (caso que
    falla) en `A`.
 2. Añádelo a `tests/run.sh`.
-3. Si prueba rutinas que escriben al puerto indirecto, usa `-D TEST_HOOKS` al
-   ensamblar `video.s` y aporta tu propio `oam_write`/registro.
+3. Si prueba rutinas que escriben al puerto indirecto, `run.sh` ya ensambla con
+   `-D TEST_HOOKS`; aporta tu propio `oam_write`/registro (debe terminar con `inc VC_FIELD`).

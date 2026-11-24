@@ -1,7 +1,7 @@
 # Ejemplo de colisiones
 
 Demuestra la API de **colisión sprite↔sprite** de la biblioteca (núcleo en
-ensamblador, `src/collide.s`). El hardware no tiene colisión sprite↔sprite, así
+ensamblador, `src/box_*.s`). El hardware no tiene colisión sprite↔sprite, así
 que se hace por software con **cajas AABB**.
 
 ## Qué muestra

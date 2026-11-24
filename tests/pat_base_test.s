@@ -5,22 +5,19 @@
 ; de dir = tile*8 + fila necesita 11 bits (tile 0..255, fila 0..7 -> 0..2047),
 ; y la primera versión perdía los bits 9 y 10.
 ;
-; Compila video.s con -D TEST_HOOKS (los registros van a $F000-$F002). Tras
+; Compila la biblioteca con -D TEST_HOOKS (los registros van a $F000-$F002). Tras
 ; cargar un patrón, el ÚLTIMO valor en VID_ADDR_LO/HI es el del plano 1 de la
 ; fila 7 -> revela la parte alta de la dirección.
 ;
-; Compilar y ejecutar (desde la raiz, con bash):
-;   ca65 -t sim6502 --cpu 6502 -D TEST_HOOKS -o build/video_sim.o src/video.s
-;   cl65 -t sim6502 -o build/pat_test.prg tests/pat_base_test.s build/video_sim.o
-;   sim65 build/pat_test.prg ; echo "exit=$?"
+; Ejecutar (desde la raiz, con bash):  sh tests/run.sh
 ;
 ; Devuelve en A el numero de caso que falla (0 = todos OK).
 ; ============================================================================
 
         .export _main
-        .export oam_write          ; requerida por video.s bajo TEST_HOOKS (no-op)
+        .export oam_write          ; requerida por la biblioteca bajo TEST_HOOKS (no-op)
         .import _vc_load_bg_pattern
-        .importzp VC_TMP
+        .include "vc_zp.inc"
 
 VID_ADDR_LO = $F000
 VID_ADDR_HI = $F001
@@ -28,7 +25,7 @@ VID_DATA    = $F002
 
         .segment "CODE"
 
-; oam_write no se usa en este test, pero video.s la importa bajo TEST_HOOKS.
+; oam_write no se usa en este test, pero la biblioteca la importa bajo TEST_HOOKS.
 oam_write:
         rts
 

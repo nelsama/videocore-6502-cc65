@@ -5,8 +5,7 @@
 ; validos. Valores mayores deben quedar recortados (no deben escribir basura
 ; en bits que el hardware reserva).
 ;
-; Compilar y ejecutar (desde la raiz, con bash):
-;   sh tests/run.sh
+; Ejecutar (desde la raiz, con bash):  sh tests/run.sh
 ;
 ; Devuelve en A el numero de caso que falla (0 = todos OK).
 ; ============================================================================
@@ -15,7 +14,7 @@
         .export oam_write
         .import _vc_set_font_color
         .import pusha
-        .importzp VC_SPRIDX, VC_FIELD, VC_TILE, VC_TMP
+        .include "vc_zp.inc"
 
 ; Registros simulados (TEST_HOOKS redirige el puerto indirecto aqui).
 VID_ADDR_LO = $F000
@@ -26,7 +25,7 @@ VID_SETUP   = $F010
 VID_SETUP_ST= $F011
 VID_FONT_COL= $F018
 
-; oam_write del puerto indirecto (no lo usa este test, pero video.s lo exige).
+; oam_write del puerto indirecto (no lo usa este test).
 oam_write:
         rts
 

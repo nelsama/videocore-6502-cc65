@@ -1,13 +1,10 @@
 ; ============================================================================
-; tests/sprite_test.s - Test de host (sim65) de las rutinas OAM de video.s
+; tests/sprite_test.s - Test de host (sim65) de las rutinas OAM de la biblioteca
 ; ============================================================================
 ; Verifica vc_sprite_move y vc_sprite_set con los registros de video
-; redirigidos a RAM (definiendo TEST_HOOKS al ensamblar video.s).
+; redirigidos a RAM (definiendo TEST_HOOKS al ensamblar la biblioteca).
 ;
-; Compilar y ejecutar (desde la raiz, con bash):
-;   ca65 -t sim6502 --cpu 6502 -D TEST_HOOKS -o build/video_sim.o src/video.s
-;   cl65 -t sim6502 -o build/sprite_test.prg tests/sprite_test.s build/video_sim.o
-;   sim65 build/sprite_test.prg ; echo "exit=$?"
+; Ejecutar (desde la raiz, con bash):  sh tests/run.sh
 ;
 ; Devuelve en A el numero de caso que falla (0 = todos OK).
 ;
@@ -16,7 +13,7 @@
 ;   queda el ULTIMO valor en $F002. Por eso cada funcion escribe VARIOS campos:
 ;   para comprobarlos, el test intercepta guardando (addr,data) en un log.
 ;
-; Como video.s escribe directo a $F002, aqui usamos el truco de declarar que
+; Como la biblioteca escribe directo a $F002, aqui usamos el truco de declarar que
 ; $F002 es en realidad un byte en RAM y comprobar el ULTIMO campo escrito.
 ; Para ver TODOS los campos, este test usa llamadas de UN solo campo via
 ; vc_oam_put (que ya tenia), y para vc_sprite_move/set comprueba la direccion
@@ -24,11 +21,11 @@
 ; ============================================================================
 
         .export _main
-        .export oam_write          ; requerida por video.s bajo TEST_HOOKS
+        .export oam_write          ; requerida por la biblioteca bajo TEST_HOOKS
         .import _vc_sprite_move, _vc_sprite_set, _vc_oam_put, _vc_clear_oam
-        .importzp VC_SPRIDX, VC_FIELD, VC_TILE, VC_TMP
+        .include "vc_zp.inc"
 
-; Puerto simulado (coincide con TEST_HOOKS de video.s)
+; Puerto simulado (coincide con TEST_HOOKS de la biblioteca)
 VID_ADDR_LO = $F000
 VID_ADDR_HI = $F001
 VID_DATA    = $F002
@@ -56,6 +53,7 @@ oam_write:
         sta VID_ADDR_HI
         lda VC_TILE
         sta VID_DATA
+        inc VC_FIELD
         rts
 
         .segment "CODE"

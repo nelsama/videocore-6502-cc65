@@ -7,7 +7,7 @@
         .export _main
         .export oam_write
         .import _vc_sprite_set, _vc_sprite_move, _vc_oam_put
-        .importzp VC_SPRIDX, VC_FIELD
+        .include "vc_zp.inc"
 
         .segment "ZEROPAGE"
 logcnt: .res 1
@@ -45,6 +45,7 @@ oam_write:
         sta tile_data
 @no:
         inc logcnt
+        inc VC_FIELD
         rts
 
         .segment "RODATA"
