@@ -16,6 +16,7 @@ _vc_load_bg_pattern:
         jsr popa                ; indice
         ldy tmp1
 ; vc_patwr: A = indice, Y = area>>3, ptr1/ptr2 = planos. Destruye tmp1.
+;   Sprites 0-127: dir_alta llega a 3 (bits 1:0 de $D801).
 ;   area|dir_alta = (area>>3):indice << 3 ; dir_baja = indice << 3 (0 en 2:0)
 vc_patwr:
         sty tmp1

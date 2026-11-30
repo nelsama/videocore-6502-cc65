@@ -166,7 +166,7 @@ static const uint8_t box_p1[4][8] = {
  * entonces la demo dejaria de probar vc_solid_hit() contra la plataforma. */
 #define Y_APARCADO_MAX   144
 
-/* Indices de PATRON de sprite (0-63).
+/* Indices de PATRON de sprite (0-127).
  * Los patrones 0-2 arrancan con arte de demo del core (y el setup los deja a
  * cero); no estan reservados, pero el arte propio empieza en el 3 para no
  * depender de sobrescribirlos. */

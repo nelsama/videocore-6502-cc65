@@ -15,9 +15,21 @@ solo el registro de cambios.
 > [`07-MANUAL-PROGRAMACION.md`](07-MANUAL-PROGRAMACION.md). Al recompilar el core,
 > revisa esa versión antes de dar por buena esta de la librería.
 >
-> Última revisión frente al core: `e396a49` (2026-11-24). Anteriores: `0ae9253`, `7ac602f`, `f8e2069`, `b2aff50`,
+> Última revisión frente al core: `e4c959b` (2026-11-30). Anteriores: `e396a49`, `0ae9253`, `7ac602f`, `f8e2069`, `b2aff50`,
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
 > `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
+
+### Core `e4c959b` y monitor v3.x
+
+- **128 patrones de sprite** (antes 64): `VC_NUM_SPRITE_PAT` = 128 y el campo
+  `TILE` va de 0 a 127. `vc_load_spr_pattern()` ya generaba bien la dirección.
+- **Corregido:** `vc_clear_spr_patterns()` solo limpiaba los patrones 0-63; ahora
+  limpia los 128.
+- **Mapa de memoria para el monitor v2.9.0 o posterior:** el programa (código, datos
+  y BSS) ocupa `$0800-$7DFF` seguido, y la pila `$7E00-$7FFF`. Desaparece la zona
+  `HIRAM`. La página cero del programa empieza en `$28`, porque el monitor v3.x
+  ocupa `$02-$27`.
+- Manual del core actualizado (HDMI con audio y ROM del monitor: sin efecto en la API).
 
 ### Reducción de tamaño
 
@@ -39,10 +51,9 @@ solo el registro de cambios.
 - **Transparencia entre sprites**: gana el opaco de menor índice. Es automática.
   Sustituye a lo indicado más abajo para el core `0ae9253`.
 - **`VC_STATUS_OVERFLOW`** se activa al llegar a 12 y se recalcula en cada línea.
-- **RAM de 32 KB**: `programa.cfg` coloca el BSS en `$4000-$7DFF` y la pila en
-  `$7E00-$7FFF`. El binario sigue en `$0800-$3DFF`, porque `$3E00-$3FFF` es la pila
-  del monitor v2.7.0. `startup.s` toma el tope de `__STACKSTART__` en vez de `$3DFF`
-  fijo: **copia ambos a la vez** en los juegos. ⚠️ Con un core de 16 KB este mapa no
+- **RAM de 32 KB**: la pila pasa a `$7E00-$7FFF` (mapa definitivo en la sección
+  de arriba). `startup.s` toma el tope de `__STACKSTART__` en vez de `$3DFF` fijo:
+  **copia ambos a la vez** en los juegos. ⚠️ Con un core de 16 KB este mapa no
   funciona. Además, la pila ya no crece sobre el final de la zona del programa.
 - **Corregido:** `vc_clear_vram()` solo borra los patrones de fondo 0-7 y de sprite
   0-2; la documentación decía que los borraba todos.

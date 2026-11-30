@@ -40,8 +40,29 @@ _main:
         lda VID_DATA
         cmp #$AA                ; ultimo byte de pat1
         bne bad3
+        ; vc_load_spr_pattern(spr=100, ...) -> dir = 100*8 + 7 = 807 = $327
+        ; $D800 = $27 ; $D801 = $E8 | 3 = $EB (plano 1, dir_alta = 3)
+        lda #100
+        jsr pusha
+        lda #<pat0
+        ldx #>pat0
+        jsr pushax
+        lda #<pat1
+        ldx #>pat1
+        jsr _vc_load_spr_pattern
+        lda VID_ADDR_LO
+        cmp #$27
+        bne bad4
+        lda VID_ADDR_HI
+        cmp #$EB
+        bne bad5
+
         lda #0
         ldx #0
+        rts
+bad4:   lda #4
+        rts
+bad5:   lda #5
         rts
 bad1:   lda #1
         rts

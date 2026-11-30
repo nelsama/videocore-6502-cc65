@@ -133,7 +133,7 @@
 #define VC_MAP_ROWS           32
 #define VC_TILE_SIZE          8
 #define VC_NUM_TILES          256   /* patrones de fondo                      */
-#define VC_NUM_SPRITE_PAT     64    /* patrones de sprite utilizables (0..63) */
+#define VC_NUM_SPRITE_PAT     128   /* patrones de sprite utilizables (0..127)*/
 #define VC_NUM_SPRITES        32    /* slots de OAM                           */
 #define VC_SPRITES_PER_LINE   12    /* máximo por línea (del 13.º no se ven)  */
 #define VC_MIN_SPACE          0x20  /* fuente ASCII $20-$7F ocupa estos tiles */
@@ -347,7 +347,7 @@ void     vc_oam_put(uint8_t spr, uint8_t field, uint8_t data);
 void     vc_fill_tilemap(uint8_t tile);                    /* 2048 celdas     */
 void     vc_clear_attr(void);                              /* 2048 attrs a 0  */
 void     vc_clear_bg_patterns(void);                       /* 256 patrones bg */
-void     vc_clear_spr_patterns(void);                      /* 64 patrones de sprite */
+void     vc_clear_spr_patterns(void);                      /* 128 patrones de sprite */
 void     vc_copy_tilemap(const uint8_t *src);              /* 2048 bytes      */
 void     vc_copy_attr(const uint8_t *src);                 /* 2048 bytes      */
 void     vc_clear_oam(void);                               /* Y=disabled (todas) */
@@ -395,7 +395,7 @@ void     vc_free_cell(uint8_t col, uint8_t row);  /* tile 0, attr 0          */
 typedef struct {
     uint8_t  x_lo;      /* X bits 7:0                                                */
     uint8_t  y;         /* Y (>= VC_SPR_DISABLED deshabilita)                        */
-    uint8_t  tile;      /* patrón 0-63                                               */
+    uint8_t  tile;      /* patrón 0-127 (el bit 7 se ignora)                         */
     uint8_t  flags;     /* VC_SPR_* | paleta                                         */
     uint8_t  coll;      /* VC_COLL_*                                                 */
 } vc_sprite_t;
@@ -454,7 +454,7 @@ void     vc_blit_screen(const uint8_t *src);        /* copia 40x30 = 1200 B    *
 /* Dirección de patrón de fondo: tile*8 + fila */
 #define VC_BG_PAT_ADDR(tile, fila) ((uint16_t)((tile) * 8 + (fila)))
 
-/* Dirección de patrón de sprite: patron*8 + fila (patron = índice 0..63) */
+/* Dirección de patrón de sprite: patron*8 + fila (patron = índice 0..127) */
 #define VC_SPR_PAT_ADDR(patron, fila) ((uint16_t)((patron) * 8 + (fila)))
 
 /* Byte de OAM: sprite*5 + campo */

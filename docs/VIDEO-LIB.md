@@ -54,11 +54,11 @@ gestiona por ti (`vc_*`); solo necesitas conocerlas para **calcular presupuestos
 | **Atributos** | 2048 celda(s) | paleta (0-3) y sólido por celda | `vc_set_cell_attr` |
 | **Patrones de fondo** | 256 patrones | los dibujos de los tiles (8×8, 2bpp) | `vc_load_bg_pattern` |
 | **OAM** | 160 B (32 sprites) | X / Y / TILE / FLAGS / COLL de cada sprite | `vc_sprite_set` |
-| **Patrones de sprite** | 64 patrones | los dibujos de los sprites (8×8, 2bpp) | `vc_load_spr_pattern` |
+| **Patrones de sprite** | 128 patrones | los dibujos de los sprites (8×8, 2bpp) | `vc_load_spr_pattern` |
 
 > ⚠️ **Los patrones de sprite 0-2 NO arrancan vacíos.** Al encender, el core graba
-> en ellos tres formas de demo (**cara, rombo y X**). No están reservados: **los 64
-> patrones (0-63) son utilizables**, pero **sobrescribe 0-2** antes de mostrar
+> en ellos tres formas de demo (**cara, rombo y X**). No están reservados: **los 128
+> patrones (0-127) son utilizables**, pero **sobrescribe 0-2** antes de mostrar
 > sprites. Un setup de VRAM los deja **a cero** (`vc_clear_vram()` te sirve).
 >
 > Lo mismo pasa con los **tiles de fondo 0-7** (traen texturas de demo).
@@ -136,7 +136,7 @@ y deshabilita los 32 sprites. Todo en **~120-275 µs** (en vez del bucle celda a
 celda, que tardaría ~ms). Es la forma recomendada de **cambiar de escena**.
 
 > ⚠️ **`vc_clear_vram()` borra solo los patrones de fondo 0-7 y de sprite 0-2.**
-> Los de fondo 8-31 y 128-255 y los de sprite 3-63 **se conservan** (si quieres
+> Los de fondo 8-31 y 128-255 y los de sprite 3-127 **se conservan** (si quieres
 > vaciarlos, `vc_clear_bg_patterns()`/`vc_clear_spr_patterns()`). El
 > setup **recarga la fuente** `$20-$7F` automáticamente, así que el texto sigue
 > disponible tras limpiar. **Pero si habías dibujado tus propios tiles en
@@ -466,7 +466,7 @@ Puntos de colisión: `VC_COLL_TOPLEFT`, `VC_COLL_CENTER`, `VC_COLL_FEET`,
 > `vc_load_spr_pattern(patron, ...)` maneja automáticamente la **dirección alta**
 > (`dir_alta`, bits 2:0 de `$D801`) al escribir el patrón: `patron*8+fila` puede
 > llegar a 511 y la función reparte la dirección entre `$D800` y `$D801` por ti.
-> Puedes escribir **cualquier patrón 0..63**. Ojo: **0-2 no arrancan vacíos** (el
+> Puedes escribir **cualquier patrón 0..127**. Ojo: **0-2 no arrancan vacíos** (el
 > core graba ahí arte de demo al encender: cara, rombo y X), así que si los usas,
 > **sobrescríbelos** con tu arte como cualquier otro. El setup de VRAM los deja a cero.
 
@@ -796,11 +796,10 @@ escribiendo el sprite en vez del dato) están documentadas en
 
 | Rango | Uso |
 |-------|-----|
-| `$0002-$001F` | Zero Page del Monitor (NO USAR) |
-| `$0020-$00xx` | ZP del driver de vídeo + runtime CC65 |
-| `$0800-$3DFF` | Binario del programa (código, RODATA, DATA) |
-| `$3E00-$3FFF` | Pila software del **monitor** (NO USAR: la usan LOAD y la ROM API) |
-| `$4000-$7DFF` | BSS del programa (15,5 KB) |
+| `$0002-$0027` | Zero Page del Monitor (NO USAR) |
+| `$0028-$007F` | ZP del programa y del runtime CC65 (la biblioteca no usa ZP propia) |
+| `$0200-$07FF` | Variables y pila del **monitor** v3.x (NO USAR) |
+| `$0800-$7DFF` | Programa: código, datos y BSS (29,5 KB) |
 | `$7E00-$7FFF` | Stack de CC65 del programa |
 | `$D800-$D818` | Registros del Core de Vídeo |
 | `$BF00-$BFED` | ROM API del monitor |
@@ -921,7 +920,7 @@ texto y colisiones. Úsala como plantilla. El resto de ejemplos
 - **Hay transparencia entre sprites**: donde el de delante es color 0 se ve el de
   detrás. En cada píxel gana el sprite **opaco** de menor índice, y después se aplica
   **su** `VC_SPR_PRIO` frente al fondo.
-- **32 sprites** en OAM, **64 patrones** de sprite, **256** de fondo.
+- **32 sprites** en OAM, **128 patrones** de sprite, **256** de fondo.
 - La VRAM es **solo de escritura**: mantén tu propia copia del texto/mapa en RAM.
 - Colisión sprite↔sprite: **software** (`vc_box_overlap`/`vc_box_contains`).
 - Colisión sprite↔tile: flag **global** (`vc_solid_hit`); el software decide quién.

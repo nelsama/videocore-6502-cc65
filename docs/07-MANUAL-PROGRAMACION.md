@@ -62,7 +62,7 @@ Tres capas, de atrás a delante:
 - **Pantalla visible:** 40×30 tiles = 320×240 píxeles lógicos.
 - **Mapa de fondo:** 64×32 celdas (más grande que la pantalla → scroll).
 - **Tiles:** 256 patrones de 8×8, 2 bpp (4 colores c/u).
-- **Sprite:** 8×8 píxeles, con hasta **64 dibujos (patrones)** distintos, flips, escala
+- **Sprite:** 8×8 píxeles, con hasta **128 dibujos (patrones)** distintos, flips, escala
   2× y prioridad. Se controlan con la **OAM** (32 sprites).
 - **Color 0 de sprite** = transparente. **Color 0 del fondo** = transparente
   (se ve `BG_COLOR` o un sprite detrás).
@@ -211,7 +211,7 @@ bits del `$D801`. Cada una tiene su propio espacio de direcciones (empieza en 0)
 | **Atributos** | `$40` | 2048 | bytes | `fila*64 + col` | paleta (bits 1:0) y SÓLIDO (bit 4); flips/PRIO **no implementados** |
 | **Patrones de fondo** | `$80`/`$A0` (plano 0/1) | 2048 | **palabras** | `tile*8 + fila` | 256 patrones de 8×8, 2bpp |
 | **OAM** | `$C0` (bit3=0) | 160 | bytes | `sprite*5 + campo` | 32 sprites × 5 campos |
-| **Patrones de sprite** | `$C8`/`$E8` (plano 0/1) | 512 | **palabras** | `patron*8 + fila` | 64 patrones de 8×8, 2bpp (§6.0) |
+| **Patrones de sprite** | `$C8`/`$E8` (plano 0/1) | 1024 | **palabras** | `patron*8 + fila` | 128 patrones de 8×8, 2bpp (§6.0) |
 
 **Aclaraciones:**
 
@@ -220,7 +220,7 @@ bits del `$D801`. Cada una tiene su propio espacio de direcciones (empieza en 0)
 - **Tilemap y atributos:** aunque el mundo es 64×32 = 2048 celdas, la pantalla visible
   usa 40 columnas × 30 filas. Los bits 11 de dirección cubren las 2048 celdas.
 - **Patrones de fondo:** 2048 palabras de 16 bits ÷ 8 filas = **256 patrones** (0..255).
-- **Patrones de sprite:** 512 palabras ÷ 8 filas = **64 patrones** (0..63). Ver §6.0.
+- **Patrones de sprite:** 1024 palabras ÷ 8 filas = **128 patrones** (0..127). Ver §6.0.
 - El banco de **fuente** (los glifos del modo texto) es una **memoria aparte**, no
   direccionable por este puerto desde el CPU; se copia a los patrones de fondo en el
   arranque (ver §9).
@@ -694,17 +694,17 @@ Los sprites usan un **banco aparte** del de fondo. Su tamaño y direccionamiento
 
 | Aspecto | Valor |
 |---------|-------|
-| Patrones de sprite | **64** (índices 0..63) |
+| Patrones de sprite | **128** (índices 0..127) |
 | Formato | 2bpp planar, igual que el fondo (8×8 = 8 filas × 2 planos) |
-| Palabras de 16 bits | **512** (0..511) |
-| Dirección de una fila | `patron*8 + fila` → 0..511 |
+| Palabras de 16 bits | **1024** (0..1023) |
+| Dirección de una fila | `patron*8 + fila` → 0..1023 |
 
 > **Terminología (importante):** distinguir dos cosas que suenan parecido:
-> - **índice de patrón de sprite**: qué dibujo usar (0..63). Es el valor que se
+> - **índice de patrón de sprite**: qué dibujo usar (0..127). Es el valor que se
 >   escribe en el campo **`TILE`** del OAM (offset `+2`, ver §6.1).
-> - **campo `TILE` del OAM**: el byte que guarda ese índice. Rango **0..63**.
+> - **campo `TILE` del OAM**: el byte que guarda ese índice. Rango **0..127**.
 >
-> En esta sección, `patron` = índice de patrón (0..63), equivalente al valor del
+> En esta sección, `patron` = índice de patrón (0..127), equivalente al valor del
 > campo `TILE` del OAM.
 
 **Cómo se direcciona `patron*8+fila` en el banco:**
@@ -713,18 +713,20 @@ Los sprites usan un **banco aparte** del de fondo. Su tamaño y direccionamiento
 - `$D801` = área `11` + bit3=1 + `pat_hi` + `dir_alta` (`$C8` = plano 0, `$E8` = plano 1;
   ver §2.2 y Apéndice A.1).
 
-> **Dirección con `dir_alta`:** el banco tiene 512 palabras, así que `patron*8+fila`
-> llega hasta 511 (9 bits). Para `patron*8+fila <= 255` basta `$D800`; para valores
-> mayores (índice de patrón ≥ 32) los bits altos van en los bits 2:0 de `$D801`:
+> **Dirección con `dir_alta`:** el banco tiene 1024 palabras, así que `patron*8+fila`
+> llega hasta 1023 (10 bits). Para `patron*8+fila <= 255` basta `$D800`; para valores
+> mayores (índice de patrón ≥ 32) los bits altos van en los bits 1:0 de `$D801`:
 > `$D800 = dir & $FF` y `$D801 = $C8/$E8 | (dir >> 8)`. Ejemplos:
 > - patrón 5, fila 3 → dir 43 → `$D800=$2B`, `$D801=$C8` (plano 0)
 > - patrón 40, fila 0 → dir 320 → `$D800=$40`, `$D801=$C9` (plano 0, dir_alta=1)
+> - patrón 100, fila 7 → dir 807 → `$D800=$27`, `$D801=$CB` (plano 0, dir_alta=3)
 
-> ⚠️ **Rango del campo `TILE` del OAM:** el byte `TILE` (+2) es de **6 bits (0..63)**
-> y el banco tiene **64 patrones**. Usa **TILE = 0..63** para seleccionar el patrón.
+> ⚠️ **Rango del campo `TILE` del OAM:** el byte `TILE` (+2) usa **7 bits (0..127)**
+> y el banco tiene **128 patrones**. Usa **TILE = 0..127**; el bit 7 se ignora
+> (TILE = 128..255 equivale a TILE − 128).
 
 > ⚠️ **Los patrones 0-2 NO arrancan vacíos**: la secuencia de inicialización los
-> **graba con arte de demo** (fase 3, ver §9). Los 64 patrones son utilizables, pero
+> **graba con arte de demo** (fase 3, ver §9). Los 128 patrones son utilizables, pero
 > los tres primeros traen dibujos hasta que se sobrescriban.
 
 | Patrones | Al arrancar | ¿Utilizable? |
@@ -732,7 +734,7 @@ Los sprites usan un **banco aparte** del de fondo. Su tamaño y direccionamiento
 | **0** | **cara** (arte de demo) | ✅ Sí, sobrescribiendo |
 | **1** | **rombo** (arte de demo) | ✅ Sí, sobrescribiendo |
 | **2** | **X** (arte de demo) | ✅ Sí, sobrescribiendo |
-| 3-63 | Ceros | ✅ Sí |
+| 3-127 | Ceros | ✅ Sí |
 
 Los tres son dibujos multicolor 8×8 que se usan en las demos de sprites. Si tu juego
 usa los patrones 0, 1 o 2, **sobrescríbelos** antes de mostrar sprites.
@@ -764,7 +766,7 @@ Apéndice A.1):
 |--------|-------|
 | +0 | `X` (bits 0-7 de la X de 9 bits) |
 | +1 | `Y` (0-255). **Y ≥ 248 = deshabilitado para dibujar** (ver nota) |
-| +2 | `TILE` (**0-63**; 6 bits, ver §6.0) |
+| +2 | `TILE` (**0-127**; 7 bits, ver §6.0) |
 | +3 | `FLAGS` (incluye el bit 8 de X) |
 | +4 | `COLL_POINT` |
 
@@ -833,8 +835,8 @@ cada columna se repiten dos veces.
 
 > ⚠️ **No compone 4 patrones.** No lee `TILE+1`, `TILE+2` ni `TILE+3`. Un
 > `SCALE2X` **no** es un "sprite grande" hecho de cuadrantes: es el mismo dibujo
-> ampliado. Como el banco solo tiene 64 patrones, no hay sitio para componer 4
-> por sprite.
+> ampliado. Para un objeto de 16×16 con detalle propio, usa 4 sprites de 8×8 (4
+> patrones del banco de 128).
 
 **Qué usar según el caso:**
 
@@ -1729,7 +1731,7 @@ wait_setup:
 | Coordenada X | **9 bits (0-511)** | bit 8 en FLAGS(2) → cubre toda la pantalla |
 | Coordenada Y | 8 bits (0-255) | pantalla 240 → sobra |
 | Sprites por línea | **12** | Al llegar a 12 → `OVERFLOW`; del 13.º en adelante se pierden. **Límite de este bitstream** (ver nota abajo) |
-| Sprites (patrones) | **64** (0..63) | 8×8, 2bpp; el campo TILE es de 6 bits (§6.0). **Todos utilizables**; 0-2 traen arte de demo |
+| Sprites (patrones) | **128** (0..127) | 8×8, 2bpp; el campo TILE usa 7 bits (§6.0). **Todos utilizables**; 0-2 traen arte de demo |
 | Patrones de fondo | 256 | comparte rango con la fuente (`$20`-`$7F`) |
 | Paletas de fondo / sprite | 4 / 4 | cada una de 4 colores; **escribibles** por el CPU (§4.4) |
 | Colores en pantalla | hasta 32 | 16 de fondo (4 paletas × 4) + 16 de sprite |
@@ -1748,9 +1750,15 @@ wait_setup:
 > `video_core.vhd`). Antes era 8. Los programas escritos para 8 funcionan igual, salvo que
 > ahora se ven los sprites 9.º a 12.º y `OVERFLOW` se activa a los 12.
 
+> **Sobre los 128 patrones de sprite:** antes el banco tenía 64 (TILE de 6 bits). La API
+> no cambia: mismos registros y misma fórmula `patron*8 + fila`, con el bit 9 de la
+> dirección en el bit 1 de `$D801`. Único cambio de comportamiento: con el banco de 64,
+> un TILE 64..127 se plegaba sobre 0..63 (y escribir con el bit 1 de `$D801` a 1
+> sobrescribía 0..63); ahora son patrones distintos.
+
 > **Sobre los patrones de sprite 0-2:** el arranque del core los **graba con arte de
 > demo** (cara, rombo y X), así que **no** están a cero. No están reservados: **los
-> 64 patrones (0-63) son utilizables**; solo hay que **sobrescribir 0-2** con el propio
+> 128 patrones (0-127) son utilizables**; solo hay que **sobrescribir 0-2** con el propio
 > arte si se quieren usar. Las escrituras se ignoran mientras `init_done='0'`, así que
 > hay que esperar `VIDEO_READY` (bit 4 de `$D803`). Lo mismo aplica a los **tiles de
 > fondo 0-7**, que también vienen con texturas de demo.
@@ -1926,6 +1934,9 @@ del resto del manual pareciera contradecir este apéndice, manda el apéndice.
 
 **No cambian:** direcciones y formato de registros, OAM, patrones, tilemap, atributos,
 paletas, scroll, bandas, `SOLID_HIT`, `SETUP`, fuente y tiempos de vídeo.
+
+La salida HDMI (audio, sincronismos) tampoco cambia nada para el programa: los tiempos de
+`VBLANK` y de línea son los mismos.
 
 La optimización interna (OAM y line buffer en otro tipo de memoria) **no es visible**
 para el programa: no hay nada que emular.
@@ -2108,6 +2119,9 @@ a 2× y **no** la `D`; abajo, 12 sprites en movimiento sin cortes.
 - Para el programa es **un solo bloque de 32 KB**: los mismos ciclos por instrucción en
   toda la zona, sin wait-states ni diferencias por dirección. Se puede ejecutar código en
   cualquier parte.
+- El monitor (v3.0.0 y posteriores) usa `$0200-$07FF` (variables y, en `$0780-$07FF`, su pila): los
+  programas disponen de `$0800-$7FFF` seguido. Es una convención del monitor, no del
+  hardware. Hasta la v2.8.0 la pila estaba en `$3E00-$3FFF`.
 - Al configurar la FPGA (o encender) vale **0**. El botón de reset **no la borra**.
 
 ### B.8 SPI (`$C040-$C047`)

@@ -106,14 +106,14 @@ una tabla de **32 entradas**. En este core cada entrada son **5 bytes**:
 ```
   +0  X        (posición horizontal, 9 bits; el bit 8 va en los flags)
   +1  Y        (posición vertical; un valor alto "apaga" el sprite)
-  +2  TILE     (qué dibujo de sprite usar, 0-63)
+  +2  TILE     (qué dibujo de sprite usar, 0-127)
   +3  FLAGS    (paleta, volteos, prioridad, escala 2x, bit 8 de X)
   +4  COLL     (punto de colisión con el fondo, §6)
 ```
 
 > ⚠️ **Ojo con la palabra `TILE` dentro de la OAM.** NO es un tile de fondo. Los sprites
-> tienen su **propio banco de dibujos**, separado del de fondo, con **64 patrones
-> (0-63)**. El campo se llama `TILE` por tradición del hardware, pero significa
+> tienen su **propio banco de dibujos**, separado del de fondo, con **128 patrones
+> (0-127)**. El campo se llama `TILE` por tradición del hardware, pero significa
 > "**índice de patrón de sprite**". Un patrón de sprite y uno de fondo con el mismo
 > número son **dibujos distintos** que viven en bancos distintos.
 
@@ -293,12 +293,12 @@ variaciones sobre este esqueleto.
 | Término | Qué es |
 |---------|--------|
 | **Tile** | dibujo de 8×8 del fondo, guardado como patrón (2 planos, 4 colores) |
-| **Patrón** | el dibujo en sí (los bytes). El fondo tiene 256; los sprites, 64 (banco aparte) |
+| **Patrón** | el dibujo en sí (los bytes). El fondo tiene 256; los sprites, 128 (banco aparte) |
 | **Tilemap** | cuadrícula 64×32 que dice qué tile va en cada celda (más grande que la pantalla) |
 | **Atributo** | byte por celda: paleta (0-3) y sólido |
 | **Sprite** | dibujo libre de 8×8 colocado en una posición X,Y (hasta 32, en la OAM) |
 | **OAM** | tabla de los 32 sprites: X, Y, TILE, FLAGS, COLL |
-| **`TILE` (del OAM)** | índice de **patrón de sprite** (0-63) — NO es un tile de fondo |
+| **`TILE` (del OAM)** | índice de **patrón de sprite** (0-127) — NO es un tile de fondo |
 | **VRAM** | memoria de vídeo (solo escritura) donde viven tilemap, atributos y patrones |
 | **Paleta** | traduce índice (0-3) a color; 4 de fondo + 4 de sprite, reescribibles |
 | **BG_COLOR** | color de fondo global (bordes y zonas transparentes) |
