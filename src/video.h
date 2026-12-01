@@ -117,6 +117,8 @@
 #define VC_AREA_ATTR          0x40  /* atributos      (dir 0..2047)           */
 #define VC_AREA_PAT_BG0       0x80  /* patrón fondo plano 0 (tile*8+fila)     */
 #define VC_AREA_PAT_BG1       0xA0  /* patrón fondo plano 1                   */
+#define VC_AREA_PAT_BG0_B1    0x90  /* ídem, BANCO 1 (tiles 256-511), plano 0 */
+#define VC_AREA_PAT_BG1_B1    0xB0  /* ídem, BANCO 1, plano 1                 */
 #define VC_AREA_OAM           0xC0  /* OAM            (dir 0..159)            */
 #define VC_AREA_PAT_SPR0      0xC8  /* patrón sprite plano 0 (patron*8+fila)  */
 #define VC_AREA_PAT_SPR1      0xE8  /* patrón sprite plano 1                  */
@@ -132,8 +134,9 @@
 #define VC_MAP_COLS           64    /* mapa de fondo                          */
 #define VC_MAP_ROWS           32
 #define VC_TILE_SIZE          8
-#define VC_NUM_TILES          256   /* patrones de fondo                      */
-#define VC_NUM_SPRITE_PAT     128   /* patrones de sprite utilizables (0..127)*/
+#define VC_NUM_TILES          512   /* patrones de fondo (2 bancos de 256)    */
+#define VC_NUM_TILES_BANK     256   /* patrones por banco                     */
+#define VC_NUM_SPRITE_PAT     256   /* patrones de sprite utilizables (0..255)*/
 #define VC_NUM_SPRITES        32    /* slots de OAM                           */
 #define VC_SPRITES_PER_LINE   12    /* máximo por línea (del 13.º no se ven)  */
 #define VC_MIN_SPACE          0x20  /* fuente ASCII $20-$7F ocupa estos tiles */
@@ -276,20 +279,31 @@ void     vc_set_bgcolor(uint16_t rgb444);
  *   bit  6   = FLIP_Y : el tile se dibuja volteado en vertical
  *   bit  5   = FLIP_X : el tile se dibuja volteado en horizontal
  *   bit  4   = SOLIDO : celda sólida (colisión sprite-tile)
- *   bit  3   = reservado (escríbelo a 0)
+ *   bit  3   = BANK1  : el tile de la celda es del BANCO 1 (tiles 256-511):
+ *                       es el noveno bit del índice de tile
  *   bits 2:0 = paleta de fondo (0-7)
  *
- * PRIO, FLIP_X, FLIP_Y y las paletas 4-7 necesitan el core con 8+8 paletas y
- * flips de tile; en un core anterior esos bits se ignoran. La colisión
- * (SOLIDO) no cambia con los flips: es por celda.
+ * PRIO, FLIP_X, FLIP_Y, las paletas 4-7 y BANK1 necesitan el core nuevo; en
+ * uno anterior esos bits se ignoran. La colisión (SOLIDO) no cambia con los
+ * flips ni con el banco: es por celda.
+ * El banco 1 está entero libre para gráficos (la fuente vive en el banco 0,
+ * $20-$7F) y el setup (vc_clear_vram) no lo toca.
  * =========================================================================== */
 
 #define VC_ATTR_PRIO          0x80  /* la celda tapa a los sprites            */
 #define VC_ATTR_FLIP_Y        0x40  /* volteo vertical del tile               */
 #define VC_ATTR_FLIP_X        0x20  /* volteo horizontal del tile             */
 #define VC_ATTR_SOLID         0x10  /* celda sólida (colisión)                */
+#define VC_ATTR_BANK1         0x08  /* tile del banco 1 (256-511)             */
 /* bits 2:0 = paleta (0-7). vc_set_cell_attr(col, fila, paleta, flags) los
- * combina: flags = VC_ATTR_* (bits 7:4). */
+ * combina: flags = VC_ATTR_* (bits 7:3).
+ *
+ * Un tile de 0 a 511 se reparte entre la celda (8 bits bajos) y el atributo
+ * (BANK1). Estas macros lo hacen:
+ *   vc_put_cell(c, f, VC_TILE_LO(t));
+ *   vc_set_cell_attr(c, f, paleta, flags | VC_TILE_BANK(t));                */
+#define VC_TILE_LO(t)         ((uint8_t)((t) & 0xFF))
+#define VC_TILE_BANK(t)       ((uint8_t)((((t) >> 8) & 1) ? VC_ATTR_BANK1 : 0))
 
 /* ===========================================================================
  * 7. FLAGS DE SPRITE (campo +3 del OAM)
@@ -376,7 +390,11 @@ void     vc_put_attr(uint8_t col, uint8_t row, uint8_t attr);
 
 /* --- Patrones --- */
 void     vc_load_bg_pattern(uint8_t tile, const uint8_t *plan0, const uint8_t *plan1);
-void     vc_load_spr_pattern(uint8_t spr, const uint8_t *plan0, const uint8_t *plan1);
+/* Igual, eligiendo banco: 0 = tiles 0-255 (como vc_load_bg_pattern), 1 = 256-511.
+ * 'tile' es el índice dentro del banco (0-255). */
+void     vc_load_bg_pattern_bank(uint8_t banco, uint8_t tile,
+                                 const uint8_t *plan0, const uint8_t *plan1);
+void     vc_load_spr_pattern(uint8_t spr, const uint8_t *plan0, const uint8_t *plan1); /* 0-255 */
 
 /* --- OAM --- */
 void     vc_oam_put(uint8_t spr, uint8_t field, uint8_t data);
@@ -384,8 +402,8 @@ void     vc_oam_put(uint8_t spr, uint8_t field, uint8_t data);
 /* --- Volcados masivos (rápidos; las versiones sin sufijo no tocan el área) --- */
 void     vc_fill_tilemap(uint8_t tile);                    /* 2048 celdas     */
 void     vc_clear_attr(void);                              /* 2048 attrs a 0  */
-void     vc_clear_bg_patterns(void);                       /* 256 patrones bg */
-void     vc_clear_spr_patterns(void);                      /* 128 patrones de sprite */
+void     vc_clear_bg_patterns(void);                       /* 512 patrones bg (2 bancos) */
+void     vc_clear_spr_patterns(void);                      /* 256 patrones de sprite */
 void     vc_copy_tilemap(const uint8_t *src);              /* 2048 bytes      */
 void     vc_copy_attr(const uint8_t *src);                 /* 2048 bytes      */
 void     vc_clear_oam(void);                               /* Y=disabled (todas) */
@@ -434,7 +452,7 @@ void     vc_free_cell(uint8_t col, uint8_t row);  /* tile 0, attr 0          */
 typedef struct {
     uint8_t  x_lo;      /* X bits 7:0                                                */
     uint8_t  y;         /* Y (>= VC_SPR_DISABLED deshabilita)                        */
-    uint8_t  tile;      /* patrón 0-127 (el bit 7 se ignora)                         */
+    uint8_t  tile;      /* patrón 0-255 (core anterior: 0-127, el bit 7 se ignoraba) */
     uint8_t  flags;     /* VC_SPR_* | paleta                                         */
     uint8_t  coll;      /* VC_COLL_*                                                 */
 } vc_sprite_t;
@@ -474,6 +492,10 @@ void     vc_put_str_pal(uint8_t col, uint8_t row, const char *s, uint8_t paleta)
 void     vc_clear_vram(void);                       /* limpia TODA la VRAM     */
 void     vc_load_tiles(uint8_t tile_base, uint8_t count,
                        const uint8_t *pat0, const uint8_t *pat1);
+/* Igual en el banco elegido (0 = tiles 0-255, 1 = 256-511). No cruza de banco:
+ * tile_base + count <= 256. */
+void     vc_load_tiles_bank(uint8_t banco, uint8_t tile_base, uint8_t count,
+                            const uint8_t *pat0, const uint8_t *pat1);
 void     vc_blit_screen(const uint8_t *src);        /* copia 40x30 = 1200 B    */
 
 /* ===========================================================================

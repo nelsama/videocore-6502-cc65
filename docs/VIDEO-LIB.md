@@ -51,14 +51,14 @@ gestiona por ti (`vc_*`); solo necesitas conocerlas para **calcular presupuestos
 | Área | Tamaño | Qué guarda | Funciones típicas |
 |------|--------|-----------|-------------------|
 | **Tilemap** | 2048 celda(s) | qué tile va en cada celda del mundo 64×32 | `vc_put_cell` |
-| **Atributos** | 2048 celda(s) | paleta (0-3) y sólido por celda | `vc_set_cell_attr` |
-| **Patrones de fondo** | 256 patrones | los dibujos de los tiles (8×8, 2bpp) | `vc_load_bg_pattern` |
+| **Atributos** | 2048 celda(s) | paleta (0-7), banco de tiles, flips, prioridad y sólido por celda | `vc_set_cell_attr` |
+| **Patrones de fondo** | 512 patrones (2 bancos de 256) | los dibujos de los tiles (8×8, 2bpp) | `vc_load_bg_pattern`, `vc_load_bg_pattern_bank` |
 | **OAM** | 160 B (32 sprites) | X / Y / TILE / FLAGS / COLL de cada sprite | `vc_sprite_set` |
-| **Patrones de sprite** | 128 patrones | los dibujos de los sprites (8×8, 2bpp) | `vc_load_spr_pattern` |
+| **Patrones de sprite** | 256 patrones | los dibujos de los sprites (8×8, 2bpp) | `vc_load_spr_pattern` |
 
 > ⚠️ **Los patrones de sprite 0-2 NO arrancan vacíos.** Al encender, el core graba
-> en ellos tres formas de demo (**cara, rombo y X**). No están reservados: **los 128
-> patrones (0-127) son utilizables**, pero **sobrescribe 0-2** antes de mostrar
+> en ellos tres formas de demo (**cara, rombo y X**). No están reservados: **los 256
+> patrones (0-255) son utilizables**, pero **sobrescribe 0-2** antes de mostrar
 > sprites. Un setup de VRAM los deja **a cero** (`vc_clear_vram()` te sirve).
 >
 > Lo mismo pasa con los **tiles de fondo 0-7** (traen texturas de demo).
@@ -153,8 +153,8 @@ Funciones individuales (no usan el setup; control fino):
 | `vc_clear_vram()` | Setup HW: limpia tilemap+attrs+patrones bg 0-7/spr 0-2, recarga fuente, OAM off |
 | `vc_fill_tilemap(tile)` | Rellena las 2048 celdas del tilemap con `tile` |
 | `vc_clear_attr()` | Atributos a 0 (paleta 0, sin flags) |
-| `vc_clear_bg_patterns()` | Los 256 patrones de fondo a 0 ⚠️ borra la fuente (recuperable con `vc_clear_vram()`) |
-| `vc_clear_spr_patterns()` | El banco de patrones de sprite a 0 |
+| `vc_clear_bg_patterns()` | Los 512 patrones de fondo (los dos bancos) a 0 ⚠️ borra la fuente (recuperable con `vc_clear_vram()`) |
+| `vc_clear_spr_patterns()` | Los 256 patrones de sprite a 0 |
 | `vc_clear_oam()` | Deshabilita los 32 sprites |
 
 > Llama `vc_clear_vram()` **después** de `vc_wait_ready()` y carga tus tiles
@@ -216,8 +216,10 @@ automáticamente con el área.
 | `vc_put_attr(col,row,attr)` | Escribe el atributo de una celda |
 | `vc_set_cell_attr(col,row,paleta,flags)` | Atributo = paleta (0-7) + `VC_ATTR_*` |
 | `vc_free_cell(col,row)` | Deja la celda vacía (tile 0, attr 0) |
-| `vc_load_bg_pattern(tile,p0,p1)` | Carga un patrón 8×8 (2 planos) |
-| `vc_load_tiles(base,count,p0,p1)` | Carga `count` patrones consecutivos |
+| `vc_load_bg_pattern(tile,p0,p1)` | Carga un patrón 8×8 (2 planos) en el banco 0 |
+| `vc_load_bg_pattern_bank(banco,tile,p0,p1)` | Igual, en el banco 0 o 1 (`tile` = 0-255 dentro del banco) |
+| `vc_load_tiles(base,count,p0,p1)` | Carga `count` patrones consecutivos (banco 0) |
+| `vc_load_tiles_bank(banco,base,count,p0,p1)` | Igual, en el banco elegido (sin cruzar de banco) |
 | `vc_copy_tilemap(src)` | Copia 2048 bytes de RAM al tilemap |
 | `vc_copy_attr(src)` | Copia 2048 bytes de RAM a los atributos |
 | `vc_blit_screen(src)` | Copia 40×30 celdas (1200 B) al área visible |
@@ -255,6 +257,32 @@ vc_set_cell_attr(col, fila, VC_BGPAL_1, VC_ATTR_PRIO);
 - Los flips no cambian la colisión: `VC_ATTR_SOLID` es por celda.
 - Necesitan el core con 8+8 paletas y atributo completo; en un core anterior estos
   bits se ignoran.
+
+#### 512 tiles: el banco de tiles (atributo bit 3)
+
+Hay **512 patrones de fondo** en dos bancos de 256. El tilemap guarda un byte por
+celda (los 8 bits bajos del tile) y el atributo aporta el noveno: `VC_ATTR_BANK1`.
+
+| Banco | Tiles | Cómo se carga | En la celda |
+|---|---|---|---|
+| 0 | 0-255 (`$20`-`$7F` = fuente) | `vc_load_bg_pattern(t, …)` o `vc_load_bg_pattern_bank(0, t, …)` | atributo sin `VC_ATTR_BANK1` |
+| 1 | 256-511 (**todo libre**) | `vc_load_bg_pattern_bank(1, t - 256, …)` | atributo con `VC_ATTR_BANK1` |
+
+```c
+/* Un tile de 0 a 511 en una celda */
+uint16_t t = 300;
+vc_load_bg_pattern_bank(1, (uint8_t)(t - 256), plano0, plano1);
+vc_put_cell(col, fila, VC_TILE_LO(t));
+vc_set_cell_attr(col, fila, VC_BGPAL_1, VC_TILE_BANK(t));   /* = VC_ATTR_BANK1 */
+```
+
+- El **banco 1 entero es para gráficos**: la fuente vive en el banco 0 y el setup
+  (`vc_clear_vram`) no toca el banco 1.
+- `VC_ATTR_BANK1` se combina con el resto de flags: `VC_ATTR_BANK1 | VC_ATTR_FLIP_X`…
+- `vc_set_cell_attr` recorta la paleta a 0-7: un número de paleta mayor ya no puede
+  activar `VC_ATTR_BANK1` por accidente.
+- Necesita el core con 512 tiles; en uno anterior el bit se ignora y la celda muestra
+  el tile del banco 0.
 
 ### Colores: cómo se codifican
 
@@ -513,8 +541,8 @@ Puntos de colisión: `VC_COLL_TOPLEFT`, `VC_COLL_CENTER`, `VC_COLL_FEET`,
 
 > `vc_load_spr_pattern(patron, ...)` maneja automáticamente la **dirección alta**
 > (`dir_alta`, bits 2:0 de `$D801`) al escribir el patrón: `patron*8+fila` puede
-> llegar a 511 y la función reparte la dirección entre `$D800` y `$D801` por ti.
-> Puedes escribir **cualquier patrón 0..127**. Ojo: **0-2 no arrancan vacíos** (el
+> llegar a 2047 y la función reparte la dirección entre `$D800` y `$D801` por ti.
+> Puedes escribir **cualquier patrón 0..255**. Ojo: **0-2 no arrancan vacíos** (el
 > core graba ahí arte de demo al encender: cara, rombo y X), así que si los usas,
 > **sobrescríbelos** con tu arte como cualquier otro. El setup de VRAM los deja a cero.
 
@@ -884,7 +912,8 @@ VC_BGPAL_0 .. VC_BGPAL_7                  /* 0-7 (atributo bits 2:0) */
 VC_SPPAL_0 .. VC_SPPAL_7                  /* 4-7 = $08-$0B (FLAGS bit 3) */
 VC_SPR_PAL(n)  VC_SPR_PAL_HI              /* paleta de sprite 0-7 -> FLAGS */
 /* Atributo de celda */
-VC_ATTR_SOLID  VC_ATTR_FLIP_X  VC_ATTR_FLIP_Y  VC_ATTR_PRIO
+VC_ATTR_SOLID  VC_ATTR_FLIP_X  VC_ATTR_FLIP_Y  VC_ATTR_PRIO  VC_ATTR_BANK1
+VC_TILE_LO(t)  VC_TILE_BANK(t)            /* tile 0-511 -> celda + atributo */
 /* Paleta de texto: la fuente pinta color 3 -> VC_TINTA(paleta) */
 VC_TINTA(VC_BGPAL_0)  VC_TINTA(VC_BGPAL_3)
 /* Índice de color dentro de una paleta (para patrones de tile) */
@@ -971,7 +1000,7 @@ texto y colisiones. Úsala como plantilla. El resto de ejemplos
 - **Hay transparencia entre sprites**: donde el de delante es color 0 se ve el de
   detrás. En cada píxel gana el sprite **opaco** de menor índice, y después se aplica
   **su** `VC_SPR_PRIO` frente al fondo.
-- **32 sprites** en OAM, **128 patrones** de sprite, **256** de fondo.
+- **32 sprites** en OAM, **256 patrones** de sprite, **512** de fondo (dos bancos de 256).
 - La VRAM es **solo de escritura**: mantén tu propia copia del texto/mapa en RAM.
 - Colisión sprite↔sprite: **software** (`vc_box_overlap`/`vc_box_contains`).
 - Colisión sprite↔tile: flag **global** (`vc_solid_hit`); el software decide quién.

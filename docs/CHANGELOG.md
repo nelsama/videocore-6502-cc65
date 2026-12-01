@@ -19,6 +19,27 @@ solo el registro de cambios.
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
 > `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
 
+### Core con 512 tiles y 256 patrones de sprite (fpga-6502-16k, monitor v3.4.0)
+
+Los programas anteriores siguen funcionando igual: dejan a 0 el bit 3 del atributo y
+usan patrones de sprite 0-127.
+
+- **512 tiles de fondo** en dos bancos de 256. El banco de cada celda es el bit 3 del
+  atributo: `VC_ATTR_BANK1` (`$08`). Macros `VC_TILE_LO(t)` y `VC_TILE_BANK(t)` para
+  repartir un tile 0-511 entre celda y atributo. Áreas `VC_AREA_PAT_BG0_B1` (`$90`) y
+  `VC_AREA_PAT_BG1_B1` (`$B0`). `VC_NUM_TILES` = 512, nuevo `VC_NUM_TILES_BANK` = 256.
+- Funciones nuevas: `vc_load_bg_pattern_bank(banco, tile, p0, p1)` y
+  `vc_load_tiles_bank(banco, base, count, p0, p1)`. Las de siempre siguen cargando el
+  banco 0.
+- **256 patrones de sprite** (antes 128): `VC_NUM_SPRITE_PAT` = 256 y el campo TILE
+  usa los 8 bits. `vc_load_spr_pattern()` ya generaba bien la dirección.
+- `vc_clear_bg_patterns()` limpia los dos bancos y `vc_clear_spr_patterns()` los 256
+  patrones de sprite.
+- `vc_set_cell_attr()` combina `(flags & $F8) | (paleta & $07)`: antes era
+  `(flags & $F0) | (paleta & $0F)`, que perdía `VC_ATTR_BANK1` y dejaba que una paleta
+  mayor que 7 lo activara.
+- Nuevo ejemplo `examples/bancos` y test `tile_bank_test`.
+
 ### Core con 8+8 paletas y atributo de tile completo (fpga-6502-16k, monitor v3.3.0)
 
 Los programas anteriores siguen funcionando igual: los bits nuevos van a 0 en ellos.

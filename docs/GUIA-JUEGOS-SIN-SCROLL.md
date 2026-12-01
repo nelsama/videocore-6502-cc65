@@ -66,9 +66,10 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 
 ## 1.3 Tiles y patrones de fondo
 
-- **256 patrones de fondo** (índices `$00`-`$FF`), 8×8 px, **2 bpp** (4 colores).
+- **512 patrones de fondo** en dos bancos de 256 (índices `$00`-`$FF` en cada banco), 8×8 px,
+  **2 bpp** (4 colores). El banco de la celda lo dice su atributo (`VC_ATTR_BANK1`).
 - **La fuente de texto ocupa `$20`-`$7F`** (el índice = el código ASCII).
-  **Tus dibujos propios van en `$01`-`$1F` y `$80`-`$FF`**.
+  **Tus dibujos propios van en `$01`-`$1F` y `$80`-`$FF` del banco 0, y en todo el banco 1**.
 - Patrón = **dos arrays `uint8_t[8]`** (plano 0 y plano 1); cada byte es una fila,
   **bit 7 = píxel izquierdo**.
   ```
@@ -85,10 +86,10 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 - **Máximo 12 sprites por línea horizontal**; del 13.º en adelante no se ven.
   `OVERFLOW` se activa al llegar a 12 y se recalcula en cada línea: leído en VBLANK
   solo informa de la línea 239. **Planifica el reparto por fila.**
-- El campo `TILE` del OAM es el **índice de patrón de SPRITE (0-127)**, un banco
+- El campo `TILE` del OAM es el **índice de patrón de SPRITE (0-255)**, un banco
   **aparte** del fondo. No confundir con un tile de fondo.
 - ⚠️ **Los patrones 0-2 no arrancan vacíos** (el core graba ahí arte de demo al
-  encender: cara, rombo y X). **No están reservados: los 128 patrones (0-127) son
+  encender: cara, rombo y X). **No están reservados: los 256 patrones (0-255) son
   utilizables.** Si usas 0-2, **sobrescríbelos** con tu arte; el setup de VRAM los deja
   a cero. Igual con los **tiles de fondo 0-7** (traen texturas de demo).
 - **`SCALE2X` duplica píxeles, no compone 4 patrones**: un 8×8 pasa a 16×16 leyendo

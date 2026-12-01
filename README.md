@@ -50,7 +50,12 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   │   ├── main.c
 │   │   ├── startup.s
 │   │   └── makefile
-│   └── novedades/      # Prueba de flips de tile, PRIO de celda y 8+8 paletas
+│   ├── novedades/      # Prueba de flips de tile, PRIO de celda y 8+8 paletas
+│   │   ├── include/romapi.h
+│   │   ├── main.c
+│   │   ├── startup.s
+│   │   └── makefile
+│   └── bancos/         # Prueba de 512 tiles (2 bancos) y 256 patrones de sprite
 │       ├── include/romapi.h
 │       ├── main.c
 │       ├── startup.s
@@ -114,7 +119,7 @@ Enlaza con `output/vc.lib` y `config/programa.cfg`.
 
 ## Ejemplos
 
-Hay cinco ejemplos en `examples/`, cada uno con su propio makefile:
+Hay seis ejemplos en `examples/`, cada uno con su propio makefile:
 
 - **`examples/demo/`** — demo que usa la biblioteca completa: carga de tileset,
   mundo con scroll, sprite animado, objeto 16×16 (con `SCALE2X`), HUD con split
@@ -129,6 +134,8 @@ Hay cinco ejemplos en `examples/`, cada uno con su propio makefile:
 - **`examples/novedades/`** — pantalla de prueba de las funciones nuevas del core:
   flips de tile (`VC_ATTR_FLIP_X/Y`), prioridad de celda (`VC_ATTR_PRIO`) y las
   paletas 4-7 de fondo y de sprite. Cada zona dice qué debe verse; ver su README.
+- **`examples/bancos/`** — pantalla de prueba de los 512 tiles (banco 1,
+  `VC_ATTR_BANK1`, `vc_load_bg_pattern_bank`) y de los patrones de sprite 128-255.
 
 ## Documentación
 

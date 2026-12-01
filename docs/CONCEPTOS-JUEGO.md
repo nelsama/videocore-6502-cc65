@@ -46,7 +46,8 @@ referencian por índice.
 - Un dibujo de 8×8 se guarda en **2 planos** ("planos 0 y 1"), igual que en la NES:
   cada fila son 8 píxeles; el color de cada píxel sale de combinar el bit del plano 0
   con el del plano 1.
-- En este core hay **256 patrones de tile de fondo** (índices 0-255).
+- En este core hay **512 patrones de tile de fondo** (índices 0-511), en dos bancos de 256:
+  el byte de la celda da el número dentro del banco y el atributo dice qué banco.
 
 > **Patrón vs tile:** en la práctica se usan como sinónimos. "Patrón" es el **dibujo**
 > (los bytes de los 2 planos); "tile" es ese dibujo puesto a funcionar en el fondo. El
@@ -93,7 +94,7 @@ Diferencias con los tiles:
 | | Tile (fondo) | Sprite |
 |---|---|---|
 | Posición | fija a la cuadrícula (columna/fila) | libre, en píxeles (X, Y) |
-| Cuántos | hasta 256 patrones, 2048 celdas | **32 sprites** a la vez |
+| Cuántos | hasta 512 patrones, 2048 celdas | **32 sprites** a la vez |
 | Colores | 4 (según paleta de la celda) | 4 (según paleta del sprite) |
 | Por línea | ilimitados | **máx. 12 por línea horizontal** |
 | Tamaño | 8×8 | 8×8 (o 16×16 al doble) |
@@ -106,14 +107,14 @@ una tabla de **32 entradas**. En este core cada entrada son **5 bytes**:
 ```
   +0  X        (posición horizontal, 9 bits; el bit 8 va en los flags)
   +1  Y        (posición vertical; un valor alto "apaga" el sprite)
-  +2  TILE     (qué dibujo de sprite usar, 0-127)
+  +2  TILE     (qué dibujo de sprite usar, 0-255)
   +3  FLAGS    (paleta, volteos, prioridad, escala 2x, bit 8 de X)
   +4  COLL     (punto de colisión con el fondo, §6)
 ```
 
 > ⚠️ **Ojo con la palabra `TILE` dentro de la OAM.** NO es un tile de fondo. Los sprites
-> tienen su **propio banco de dibujos**, separado del de fondo, con **128 patrones
-> (0-127)**. El campo se llama `TILE` por tradición del hardware, pero significa
+> tienen su **propio banco de dibujos**, separado del de fondo, con **256 patrones
+> (0-255)**. El campo se llama `TILE` por tradición del hardware, pero significa
 > "**índice de patrón de sprite**". Un patrón de sprite y uno de fondo con el mismo
 > número son **dibujos distintos** que viven en bancos distintos.
 
@@ -298,7 +299,7 @@ variaciones sobre este esqueleto.
 | **Atributo** | byte por celda: paleta (0-3) y sólido |
 | **Sprite** | dibujo libre de 8×8 colocado en una posición X,Y (hasta 32, en la OAM) |
 | **OAM** | tabla de los 32 sprites: X, Y, TILE, FLAGS, COLL |
-| **`TILE` (del OAM)** | índice de **patrón de sprite** (0-127) — NO es un tile de fondo |
+| **`TILE` (del OAM)** | índice de **patrón de sprite** (0-255) — NO es un tile de fondo |
 | **VRAM** | memoria de vídeo (solo escritura) donde viven tilemap, atributos y patrones |
 | **Paleta** | traduce índice (0-3) a color; 4 de fondo + 4 de sprite, reescribibles |
 | **BG_COLOR** | color de fondo global (bordes y zonas transparentes) |
