@@ -5,7 +5,7 @@
         .import vc_cellwr, vc_cellnext
         .export _vc_put_str, _vc_put_str_pal
 _vc_put_str_pal:
-        and #$03
+        and #$07                ; paleta de fondo 0-7
         sta tmp1                ; atributo
         jsr popax
         jmp go

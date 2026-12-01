@@ -188,8 +188,38 @@ c5d:
         ; cuadrante 3 (x=308): FLAGS en log+37 = 0x04
         lda log+37
         cmp #$04
-        beq allok
+        beq c6
         lda #53
+        rts
+
+c6:
+        ; --- caso 6: flags con paleta alta (bit 3, VC_SPPAL_4..7) y un XBIT8
+        ;   "basura" del llamador, con X < 256:
+        ;   flags = $0E (paleta 6 = $0A, mas XBIT8 = $04) -> FLAGS = $0A
+        ;   (el bit 3 se conserva; el bit 2 lo decide la rutina segun X).
+        lda #0
+        sta logcnt
+        lda #0
+        jsr pusha              ; first
+        lda #20
+        ldx #0
+        jsr pushax             ; x = 20
+        lda #10
+        jsr pusha              ; y
+        lda #0
+        jsr pusha              ; tile0
+        lda #$0E
+        jsr _vc_sprite16_set
+        lda log+7              ; FLAGS del cuadrante 0
+        cmp #$0A
+        beq c6b
+        lda #6
+        rts
+c6b:
+        lda log+37             ; FLAGS del cuadrante 3
+        cmp #$0A
+        beq allok
+        lda #61
         rts
 
 allok:

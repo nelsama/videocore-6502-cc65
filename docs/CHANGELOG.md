@@ -19,6 +19,31 @@ solo el registro de cambios.
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
 > `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
 
+### Core con 8+8 paletas y atributo de tile completo (fpga-6502-16k, monitor v3.3.0)
+
+Los programas anteriores siguen funcionando igual: los bits nuevos van a 0 en ellos.
+
+- **8 paletas de fondo y 8 de sprite.** Constantes `VC_BGPAL_4..7` (4-7) y
+  `VC_SPPAL_4..7` (`$08`-`$0B`, ya codificadas para FLAGS: el tercer bit de paleta
+  de sprite es el bit 3, porque el 2 es `VC_SPR_XBIT8`). Nuevas `VC_SPR_PAL(n)`,
+  `VC_SPR_PAL_HI`, `VC_PAL_BG_HI_BASE` y `VC_PAL_SPR_HI_BASE`.
+- **Mapa de paletas de 64 entradas:** 0-15 fondo 0-3, 16-31 sprite 0-3, 32-47 fondo
+  4-7, 48-63 sprite 4-7. `VC_PAL_BG`/`VC_PAL_SPR`, `vc_pal_set_bg/spr` y
+  `vc_pal_load_bg/spr` calculan la entrada nueva (módulo `pal_entry.s`) y aceptan
+  la paleta de sprite como 0-7 o como `$08`-`$0B`.
+- **Atributo de tile:** `VC_ATTR_FLIP_X` (`$20`), `VC_ATTR_FLIP_Y` (`$40`) y
+  `VC_ATTR_PRIO` (`$80`, la celda tapa a los sprites).
+- `vc_put_str_pal()` acepta paletas 0-7 (antes cortaba a 0-3).
+- **Corregido:** `vc_sprite16_set()` borraba el bit 3 de los flags (`AND #$F7`) en vez
+  del bit 8 de X (`$04`). Ahora borra `VC_SPR_XBIT8` y respeta la paleta alta.
+- Nuevo ejemplo `examples/novedades`: pantalla de prueba de flips, paletas 4-7 y
+  prioridad de celda. **Probado en la placa**: flips, paletas 4-7 de fondo y sprite,
+  PRIO de celda y `PAL_PTR` de 6 bits (el margen sigue azul).
+- La ROM del monitor v3.3.0 lleva los mismos cambios (`vc_pal_*`, `vc_put_str_pal`
+  y `vc_sprite16_set`); la tabla de vídeo pasa a la versión 2 (`$BE42`).
+- Tests: `pal_bank_test` (entradas de las paletas 4-7) y un caso nuevo en
+  `sprite16_test` (bit 3 de FLAGS).
+
 ### Core `e4c959b` y monitor v3.x
 
 - **128 patrones de sprite** (antes 64): `VC_NUM_SPRITE_PAT` = 128 y el campo

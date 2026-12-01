@@ -49,7 +49,7 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 
 ## 1.2 Paletas
 
-- **4 paletas de fondo** y **4 paletas de sprite**, en **bancos separados**.
+- **8 paletas de fondo** y **8 paletas de sprite**, en **bancos separados**.
 - Cada paleta tiene **4 colores** (índices 0-3). El **índice 0 es transparente**.
 - Todo es **RGB444** reprogramable: `vc_pal_set_bg(pal, idx, rgb)` /
   `vc_pal_set_spr(pal, idx, rgb)`.

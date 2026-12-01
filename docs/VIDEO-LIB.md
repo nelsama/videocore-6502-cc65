@@ -214,7 +214,7 @@ automáticamente con el área.
 |---------|-------------|
 | `vc_put_cell(col,row,tile)` | Escribe el índice de tile en una celda |
 | `vc_put_attr(col,row,attr)` | Escribe el atributo de una celda |
-| `vc_set_cell_attr(col,row,paleta,flags)` | Atributo = paleta + `VC_ATTR_*` |
+| `vc_set_cell_attr(col,row,paleta,flags)` | Atributo = paleta (0-7) + `VC_ATTR_*` |
 | `vc_free_cell(col,row)` | Deja la celda vacía (tile 0, attr 0) |
 | `vc_load_bg_pattern(tile,p0,p1)` | Carga un patrón 8×8 (2 planos) |
 | `vc_load_tiles(base,count,p0,p1)` | Carga `count` patrones consecutivos |
@@ -223,8 +223,38 @@ automáticamente con el área.
 | `vc_blit_screen(src)` | Copia 40×30 celdas (1200 B) al área visible |
 
 Paletas de fondo (presets por defecto): `VC_BGPAL_0` (azul/cian/blanco),
-`VC_BGPAL_1` (marrón/gris/blanco), `VC_BGPAL_2` (verdes), `VC_BGPAL_3` (gris/marrón/verde).
+`VC_BGPAL_1` (marrón/gris/blanco), `VC_BGPAL_2` (verdes), `VC_BGPAL_3` (gris/marrón/verde),
+y `VC_BGPAL_4`..`VC_BGPAL_7` (al arrancar, copia de la 0-3).
 Son índices de paleta reprogramables; ver *Colores: cómo se codifican*.
+
+#### Flips y prioridad de celda (atributo)
+
+Además de la paleta y `VC_ATTR_SOLID`, el atributo admite:
+
+| Constante | Bit | Efecto |
+|---|---|---|
+| `VC_ATTR_FLIP_X` | 5 | El tile se dibuja volteado en horizontal |
+| `VC_ATTR_FLIP_Y` | 6 | El tile se dibuja volteado en vertical |
+| `VC_ATTR_PRIO` | 7 | Los píxeles opacos de la celda **tapan a los sprites**, aunque el sprite tenga `VC_SPR_PRIO = 0` |
+
+```c
+/* Un mismo dibujo de esquina sirve para las cuatro esquinas de un marco */
+vc_put_cell(0,  1, T_ESQUINA); vc_set_cell_attr(0,  1, VC_BGPAL_1, 0);
+vc_put_cell(39, 1, T_ESQUINA); vc_set_cell_attr(39, 1, VC_BGPAL_1, VC_ATTR_FLIP_X);
+vc_put_cell(0, 28, T_ESQUINA); vc_set_cell_attr(0, 28, VC_BGPAL_1, VC_ATTR_FLIP_Y);
+vc_put_cell(39,28, T_ESQUINA); vc_set_cell_attr(39,28, VC_BGPAL_1, VC_ATTR_FLIP_X | VC_ATTR_FLIP_Y);
+
+/* Una columna en primer plano: el personaje pasa POR DETRAS */
+vc_set_cell_attr(col, fila, VC_BGPAL_1, VC_ATTR_PRIO);
+```
+
+- La prioridad de celda solo gana donde el píxel del tile **no es color 0**: por los
+  huecos transparentes se sigue viendo el sprite.
+- Con `VC_SPR_PRIO` (en el sprite) el sprite va detrás de **todo** el fondo; con
+  `VC_ATTR_PRIO` (en la celda) solo detrás de **esas** celdas. Se pueden combinar.
+- Los flips no cambian la colisión: `VC_ATTR_SOLID` es por celda.
+- Necesitan el core con 8+8 paletas y atributo completo; en un core anterior estos
+  bits se ignoran.
 
 ### Colores: cómo se codifican
 
@@ -240,16 +270,24 @@ color del pixel = (bit_plano1 << 1) | bit_plano0     ->  0..3
 En los arrays de patrón, cada byte es una fila de 8 píxeles. El índice 0 del **fondo**
 y de **sprite** es **transparente**.
 
-**2. La paleta traduce índice -> RGB.** Hay **4 paletas de fondo y 4 de sprite**, en
+**2. La paleta traduce índice -> RGB.** Hay **8 paletas de fondo y 8 de sprite**, en
 **bancos separados**:
 
-- **Fondo:** paletas 0-3 (constantes `VC_BGPAL_0`..`VC_BGPAL_3`).
-- **Sprite:** paletas 0-3 (constantes `VC_SPPAL_0`..`VC_SPPAL_3`).
+- **Fondo:** paletas 0-7 (constantes `VC_BGPAL_0`..`VC_BGPAL_7`), bits 2:0 del atributo.
+- **Sprite:** paletas 0-7 (constantes `VC_SPPAL_0`..`VC_SPPAL_7`), bits 1:0 y bit 3 de FLAGS.
+
+> ⚠️ **En FLAGS la paleta de sprite no es contigua**: el bit 2 es `VC_SPR_XBIT8`, así
+> que el tercer bit de paleta va en el bit 3. Por eso `VC_SPPAL_4..7` valen
+> `$08`-`$0B` (ya codificadas para FLAGS). Para un número calculado usa
+> `VC_SPR_PAL(n)`. `vc_pal_set_spr`, `vc_pal_load_spr` y `VC_PAL_SPR` aceptan las
+> dos formas (0-7 o `$08`-`$0B`). **No** hagas `flags = 5`: activaría `XBIT8`.
 
 > ⚠️ **Los bancos son independientes.** Reprogramar una paleta de fondo **no** afecta
 a las de sprite (ni al revés), aunque compartan el mismo número de paleta. Fondo y
-sprite usan **entradas de paleta distintas** en el hardware: fondo 0-15, sprite 16-31
-(manual §4.2 y §4.4).
+sprite usan **entradas de paleta distintas** en el hardware (manual §4.2 y §4.4).
+
+Las paletas 4-7 (fondo y sprite) **arrancan como copia de las 0-3**. Necesitan el core
+con 8+8 paletas: en uno anterior se ven como las 0-3.
 
 Los **nombres de las constantes son neutros** (`VC_BGPAL_*`, `VC_SPPAL_*`) porque las
 paletas son **reprogramables**: su color no es fijo. Al arrancar valen estos **presets
@@ -296,7 +334,17 @@ Las tablas de arriba son solo los **valores por defecto**. El hardware permite
 **reescribir cualquier entrada de paleta** (12 bits **RGB444**), útil para fundidos,
 parpadeos, paletas por nivel o tu propia paleta.
 
-- **32 entradas**: **0-15 = fondo**, **16-31 = sprite**. Entrada = `paleta*4 + color`.
+- **64 entradas** (el puntero `PAL_PTR` es de 6 bits):
+
+  | Entradas | Banco | Paletas |
+  |---|---|---|
+  | 0-15 | fondo | 0-3 |
+  | 16-31 | sprite | 0-3 |
+  | 32-47 | fondo | 4-7 |
+  | 48-63 | sprite | 4-7 |
+
+  `VC_PAL_BG(pal,color)` y `VC_PAL_SPR(pal,color)` calculan la entrada; las funciones
+  `vc_pal_set_*`/`vc_pal_load_*` lo hacen solas.
 - Formato **RGB444** (un nibble por canal): `$F80` = `#FF8800`.
 - El puntero **auto-incrementa** al escribir, así que cargar 4 colores seguidos es
   encadenar escrituras.
@@ -322,10 +370,10 @@ vc_pal_set(VC_PAL_SPR(2, 3), 0x0F0);    /* escribe el color y auto-avanza */
 Macros de color: `VC_RGB444(r,g,b)` (componentes 0-15), `VC_RGB888(0xRRGGBB)`,
 `VC_PAL_BG(pal,color)`, `VC_PAL_SPR(pal,color)`.
 
-> ⚠️ **El auto-incremento de `PAL_PTR` satura en 31**: tras escribir la entrada 31
-> el puntero se queda ahí (no vuelve a 0). Las 32 entradas son alcanzables y
-> reescribir la 31 no toca ninguna otra. Para empezar de nuevo, recarga con
-> `vc_pal_ptr(entrada)`.
+> ⚠️ **El auto-incremento de `PAL_PTR` satura en 63**: tras escribir la entrada 63
+> el puntero se queda ahí (no vuelve a 0). Para empezar de nuevo, recarga con
+> `vc_pal_ptr(entrada)`. Ojo al encadenar: después de la entrada 15 viene la 16
+> (sprite 0), no la 32 (fondo 4).
 
 #### Color de fondo global (`BG_COLOR`)
 
@@ -366,7 +414,7 @@ ella, de golpe y sin aviso.
   `$D818 = 3`, el color del texto de cada celda es la entrada `paleta*4 + 3`.
 - Los **tiles gráficos** usan cualquiera de los 4 colores de su paleta.
 
-**Paleta de SPRITE** (entradas 16-31):
+**Paleta de SPRITE** (entradas 16-31 y 48-63):
 
 | Entrada | La usan |
 |---|---|
@@ -649,7 +697,7 @@ El header trae constantes con nombre para no memorizar la tabla:
 > ⚠️ **Distinción clave:** el **color** de un píxel (0-3) lo determina el **patrón
 del tile**; la **paleta** (0-3) la determina el **atributo de la celda**. El color
 real que se ve es `paleta[color]`. `VC_COLOR*` es el índice dentro de la paleta;
-`VC_BGPAL_*` es cuál de las 4 paletas se usa.
+`VC_BGPAL_*` es cuál de las 8 paletas se usa.
 >
 > El color 0 del fondo es **transparente**, así que el "hueco" de las letras se ve
 > a través de él (fondo o `BG_COLOR`). La fuente usa **una sola entrada de paleta**
@@ -832,8 +880,11 @@ VC_AREA_TILEMAP  VC_AREA_ATTR  VC_AREA_PAT_BG0  VC_AREA_PAT_BG1
 VC_AREA_OAM      VC_AREA_PAT_SPR0  VC_AREA_PAT_SPR1
 
 /* Paletas de fondo / sprite (índices neutros; sus colores son presets) */
-VC_BGPAL_0  VC_BGPAL_1  VC_BGPAL_2  VC_BGPAL_3
-VC_SPPAL_0  VC_SPPAL_1  VC_SPPAL_2  VC_SPPAL_3
+VC_BGPAL_0 .. VC_BGPAL_7                  /* 0-7 (atributo bits 2:0) */
+VC_SPPAL_0 .. VC_SPPAL_7                  /* 4-7 = $08-$0B (FLAGS bit 3) */
+VC_SPR_PAL(n)  VC_SPR_PAL_HI              /* paleta de sprite 0-7 -> FLAGS */
+/* Atributo de celda */
+VC_ATTR_SOLID  VC_ATTR_FLIP_X  VC_ATTR_FLIP_Y  VC_ATTR_PRIO
 /* Paleta de texto: la fuente pinta color 3 -> VC_TINTA(paleta) */
 VC_TINTA(VC_BGPAL_0)  VC_TINTA(VC_BGPAL_3)
 /* Índice de color dentro de una paleta (para patrones de tile) */

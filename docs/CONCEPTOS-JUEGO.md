@@ -236,12 +236,12 @@ en **dos capas**:
 
 1. **El patrón guarda índices** (0-3 por píxel): no dice "rojo", dice "color nº 2".
 2. **La paleta traduce ese índice a un color real.** La celda (fondo) o los flags
-   (sprite) eligen **cuál** de las 4 paletas se usa.
+   (sprite) eligen **cuál** de las 8 paletas se usa.
 
 Esto permite un truco potentísimo: **cambiar todos los colores de un dibujo sin
 redibujarlo**, solo eligiendo otra paleta.
 
-- Hay **4 paletas de fondo** y **4 paletas de sprite**, en **bancos separados** (una
+- Hay **8 paletas de fondo** y **8 paletas de sprite**, en **bancos separados** (una
   paleta de fondo nº 1 y una de sprite nº 1 son independientes).
 - Las paletas **vienen con colores por defecto**, pero el juego puede **reescribir
   cualquiera** en caliente: fundidos, parpadeos, paletas por nivel, efectos…

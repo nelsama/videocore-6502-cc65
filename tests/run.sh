@@ -51,6 +51,7 @@ run "dir de patron (tile>=32)"  pat_base_test
 run "sprite_set escribe TILE"   humano_test
 run "carga de patron de sprite" spr_load_test
 run "paletas programables"      pal_test
+run "paletas 4-7 (8+8)"         pal_bank_test
 run "sprite_disable apaga todo" disable_test
 run "color de la fuente"        fontcolor_test
 

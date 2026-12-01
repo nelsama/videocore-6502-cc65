@@ -143,7 +143,7 @@ práctica:
 | `$D80E` | `RASTER_LINE1` | W | Fin de banda media. `$FF` = sin banda |
 | `$D80F/$D810` | `BAND3_X` lo/hi | W | Scroll X de la banda inferior |
 | `$D811/$D812` | `BAND3_Y` lo/hi | W | Scroll Y de la banda inferior |
-| `$D813` | `PAL_PTR` | W | Puntero de paleta (0-15 fondo, 16-31 sprite). Ver §4.4 |
+| `$D813` | `PAL_PTR` | W | Puntero de paleta (0-63: 0-15 fondo 0-3, 16-31 sprite 0-3, 32-47 fondo 4-7, 48-63 sprite 4-7). Ver §4.4 |
 | `$D814` | `PAL_LO` | W | Color de paleta, bits 7:0 (RGB444) |
 | `$D815` | `PAL_HI` | W | Color de paleta, bits 11:8 → **escribe la entrada y auto-incrementa `PAL_PTR`** |
 | `$D816` | `SETUP` | W | **Dispara el setup de hardware** (limpiar VRAM + re-expandir fuente). Ver §11.3 |
@@ -208,7 +208,7 @@ bits del `$D801`. Cada una tiene su propio espacio de direcciones (empieza en 0)
 | Área | `$D801` (bits 7:5 / bit3) | Tamaño | Unidad | Dirección | Uso |
 |------|---------------------------|--------|--------|-----------|-----|
 | **Tilemap** | `$00` | 2048 | bytes | `fila*64 + col` | índice de patrón por celda (mundo 64×32) |
-| **Atributos** | `$40` | 2048 | bytes | `fila*64 + col` | paleta (bits 1:0) y SÓLIDO (bit 4); flips/PRIO **no implementados** |
+| **Atributos** | `$40` | 2048 | bytes | `fila*64 + col` | paleta (bits 2:0), SÓLIDO (bit 4), FLIP_X (bit 5), FLIP_Y (bit 6), PRIO de celda (bit 7) |
 | **Patrones de fondo** | `$80`/`$A0` (plano 0/1) | 2048 | **palabras** | `tile*8 + fila` | 256 patrones de 8×8, 2bpp |
 | **OAM** | `$C0` (bit3=0) | 160 | bytes | `sprite*5 + campo` | 32 sprites × 5 campos |
 | **Patrones de sprite** | `$C8`/`$E8` (plano 0/1) | 1024 | **palabras** | `patron*8 + fila` | 128 patrones de 8×8, 2bpp (§6.0) |
@@ -352,18 +352,23 @@ wait_btn_a:
 
 Cada píxel es **2 bpp** → índice de color **0-3** dentro de la paleta de su celda/sprite.
 
-### 4.1 Paletas de FONDO (4 paletas × 4 colores)
+### 4.1 Paletas de FONDO (8 paletas × 4 colores)
 
 > Los colores de esta tabla son los **valores por defecto** al arrancar. El CPU
 > puede reescribirlos (ver §4.4).
 
-El **atributo de la celda usa los bits 1:0** para seleccionar una de las 4 paletas
-(los bits 3:2 del atributo están reservados / no se usan). El índice final (0-15) se
-forma con la **paleta en los bits altos** y el **color en los bajos**:
+El **atributo de la celda usa los bits 2:0** para seleccionar una de las 8 paletas
+(el bit 3 está reservado). Dentro del banco de fondo, el índice (0-31) se forma con
+la **paleta en los bits altos** y el **color en los bajos**:
 
 ```
-índice = (paleta << 2) | color          ; paleta 0-3, color 0-3
+índice = (paleta << 2) | color          ; paleta 0-7, color 0-3
 ```
+
+Las **paletas 4-7 arrancan como copia de las 0-3** (misma tabla de abajo). Así, un
+programa antiguo que tuviera basura en el bit 2 del atributo se ve igual mientras no
+las redefina. La paleta 7, color 3 es una entrada **normal**: solo la entrada 15
+(paleta 3, color 3) es `BG_COLOR`.
 
 | Paleta | color0 | color1 | color2 | color3 | Uso |
 |--------|--------|--------|--------|--------|-----|
@@ -381,7 +386,7 @@ forma con la **paleta en los bits altos** y el **color en los bajos**:
 > color independiente para tiles: úsalo si quieres que un tile tenga "fondo del color
 > de BG" (sólido, a diferencia del color 0 que es transparente).
 
-### 4.2 Paletas de SPRITE (4 paletas × 4 colores, banco aparte)
+### 4.2 Paletas de SPRITE (8 paletas × 4 colores, banco aparte)
 
 > Los colores de esta tabla son los **valores por defecto** al arrancar. El CPU
 > puede reescribirlos (§4.4).
@@ -400,8 +405,17 @@ Colores **RGB exactos** (24 bits, formato `#RRGGBB`). El valor es un nibble por 
 expande a 24 bits duplicando el nibble. Según eso, el valor `$F80` de la paleta 0
 es `#FF8800` (R=F, G=8, B=0 → `FF 88 00`), no un naranja genérico.
 
-Se selecciona con los **bits 1:0** de FLAGS del sprite (4 paletas; el bit 2 es el
-bit 8 de X y el bit 3 se ignora). El índice se forma igual que en el fondo:
+Las paletas 4-7 arrancan como **copia de las 0-3**.
+
+Se selecciona con los **bits 1:0 y el bit 3** de FLAGS del sprite (8 paletas; el bit 2
+es el bit 8 de X, por eso la paleta no es contigua):
+
+```
+paleta = (FLAGS.bit3 << 2) | FLAGS(1:0)     ; 0-7
+FLAGS  = (paleta & 3) | ((paleta & 4) << 1)  ; p. ej. paleta 6 -> $0A
+```
+
+El índice se forma igual que en el fondo:
 `índice = (paleta << 2) | color`. Recuerda que el **color 0 del sprite también es
 transparente** (nunca se ve la columna "transparente"): donde el patrón del sprite
 tiene color 0, se ve lo que haya detrás (fondo o `BG_COLOR`).
@@ -445,19 +459,29 @@ parpadeos, paletas por nivel, etc.
 
 | Dir | Nombre | R/W | Función |
 |-----|--------|-----|---------|
-| `$D813` | `PAL_PTR` | W | Puntero de entrada: **0-15 = fondo**, **16-31 = sprite** |
+| `$D813` | `PAL_PTR` | W | Puntero de entrada (6 bits, 0-63): ver el mapa de abajo |
 | `$D814` | `PAL_LO` | W | `color[7:0]` |
 | `$D815` | `PAL_HI` | W | `color[11:8]` (bits 3:0) → **escribe la entrada y `PAL_PTR++`** |
 
-- Hay **32 entradas de 12 bits (RGB444)**: 16 de fondo + 16 de sprite.
-- La entrada se calcula como `paleta*4 + color` (dentro de su banco).
-  - Fondo: entradas 0-15 → paleta 0 = 0-3, paleta 1 = 4-7, paleta 2 = 8-11, paleta 3 = 12-15.
-  - Sprite: entradas 16-31 → paleta 0 = 16-19, paleta 1 = 20-23, etc.
+- Hay **64 entradas de 12 bits (RGB444)**: 32 de fondo + 32 de sprite.
+- Mapa de `PAL_PTR` (las entradas 0-31 son las mismas que en el core de 4+4 paletas):
+
+  | Entradas | Banco | Paletas |
+  |---|---|---|
+  | 0-15 | fondo | 0-3 (`paleta*4 + color`) |
+  | 16-31 | sprite | 0-3 (`16 + paleta*4 + color`) |
+  | 32-47 | fondo | 4-7 (`32 + (paleta-4)*4 + color`) |
+  | 48-63 | sprite | 4-7 (`48 + (paleta-4)*4 + color`) |
+
+  Es decir: bit 4 = banco (0 fondo, 1 sprite) y bit 5 = paletas altas.
 - **`PAL_PTR` avanza solo** al escribir `$D815`, así que para cargar una paleta
-  completa pones el puntero **una vez** y encadenas escrituras.
-- **El auto-incremento satura en 31**: tras escribir la entrada 31 el puntero se
-  queda ahí y no vuelve a 0. Las 32 entradas son alcanzables, y reescribir la 31
-  no toca ninguna otra. Para volver a empezar hay que recargar `$D813`.
+  completa pones el puntero **una vez** y encadenas escrituras. Ojo: tras la
+  entrada 15 viene la 16 (sprite), no la 32.
+- **El auto-incremento satura en 63**: tras escribir la entrada 63 el puntero se
+  queda ahí y no vuelve a 0. Para volver a empezar hay que recargar `$D813`.
+- **Compatibilidad:** hasta la Fase 20 el puntero era de 5 bits y saturaba en 31.
+  Un programa antiguo solo nota la diferencia si escribía más de 32 colores
+  seguidos sin recargar `$D813`, o si escribía `$D813` con el bit 5 a 1.
 - Formato del color: **RGB444**, un nibble por canal. Ej.: `$F80` = rojo F, verde 8,
   azul 0 = naranja `#FF8800`.
 
@@ -1734,7 +1758,7 @@ wait_setup:
 | Sprites (patrones) | **128** (0..127) | 8×8, 2bpp; el campo TILE usa 7 bits (§6.0). **Todos utilizables**; 0-2 traen arte de demo |
 | Patrones de fondo | 256 | comparte rango con la fuente (`$20`-`$7F`) |
 | Paletas de fondo / sprite | 4 / 4 | cada una de 4 colores; **escribibles** por el CPU (§4.4) |
-| Colores en pantalla | hasta 32 | 16 de fondo (4 paletas × 4) + 16 de sprite |
+| Colores en pantalla | hasta 64 | 32 de fondo (8 paletas × 4) + 32 de sprite (8 × 4) |
 | Mapa | 64×32 | scroll con envoltura |
 | Framebuffer | **no hay** | los píxeles se generan al vuelo |
 | `SCALE2X` | **duplica píxeles** | 8×8 → 16×16 con un **único** patrón (no compone 4). Ver nota abajo |
@@ -1873,13 +1897,13 @@ update:
 **Atributo del fondo** (un byte por celda, área `01`):
 
 ```
-bit7 PRIO | bit6 FLIP_Y | bit5 FLIP_X | bit4 SOLIDO | bit3 rsv | bits1:0 PALETA
+bit7 PRIO | bit6 FLIP_Y | bit5 FLIP_X | bit4 SOLIDO | bit3 rsv | bits2:0 PALETA (0-7)
 ```
 
 **FLAGS del sprite** (byte +3 del OAM):
 
 ```
-bit7 FLIP_Y | bit6 FLIP_X | bit5 PRIO | bit4 SCALE2X | bit3 rsv | bit2 X_bit8 | bits1:0 PALETA
+bit7 FLIP_Y | bit6 FLIP_X | bit5 PRIO | bit4 SCALE2X | bit3 PALETA(2) | bit2 X_bit8 | bits1:0 PALETA(1:0)
 ```
 
 ### A.3 Índice de color
@@ -1980,7 +2004,9 @@ para el programa: no hay nada que emular.
 ### B.4 Modelo de referencia (JavaScript)
 
 `spr[]` y `pat[]` son palabras de 16 bits: plano 0 en el byte bajo, plano 1 en el alto.
-`pal[0..15]` = fondo, `pal[16..31]` = sprite, en RGB444.
+`bgp[0..31]` = fondo y `spp[0..31]` = sprite (índice `paleta*4 + color`, paleta 0-7), en
+RGB444. Con `PAL_PTR`: `bgp[i]` es la entrada `i` (i < 16) o `16 + i` (i ≥ 16), y
+`spp[i]` es la `16 + i` (i < 16) o `32 + i` (i ≥ 16). `BG_COLOR = bgp[15]`.
 
 ```js
 // Evaluador: se ejecuta al empezar cada linea FISICA. y = linea logica 0..239.
@@ -1993,8 +2019,8 @@ function slots(y) {
     let row = big ? dy >> 1 : dy;
     if (f & 0x80) row = 7 - row;                       // FLIP_Y
     r.push({ x: o[0] | (f & 4) << 6,                   // X de 9 bits
-             big, fx: f >> 6 & 1, prio: f >> 5 & 1, pal: f & 3,
-             w: spr[(o[2] & 63) * 8 + row] });
+             big, fx: f >> 6 & 1, prio: f >> 5 & 1, pal: (f >> 1 & 4) | (f & 3),
+             w: spr[(o[2] & 127) * 8 + row] });
   }
   return r;
 }
@@ -2007,7 +2033,7 @@ function sprPix(sl, x) {
     if (s.big) d >>= 1;
     if (s.fx) d = 7 - d;                               // FLIP_X
     const c = (s.w >> (15 - d) & 1) << 1 | (s.w >> (7 - d) & 1);
-    if (c) return { color: pal[16 + s.pal*4 + c], prio: s.prio };
+    if (c) return { color: spp[s.pal*4 + c], prio: s.prio };
   }
   return null;
 }
@@ -2018,16 +2044,18 @@ for (let v = 0; v < 480; v++) {
   const y = v >> 1, [scx, scy] = [TOP, MID, BOT][band]; // TOP=$D80A.. MID=$D804.. BOT=$D80F..
   const sl = slots(y);
   for (let h = 0; h < 720; h++) {
-    let c = pal[15];                                   // BG_COLOR (y margenes)
+    let c = bgp[15];                                   // BG_COLOR (y margenes)
     if (h >= 40 && h < 680) {
       const x = (h >> 1) - 20;
       const wx = (x + scx) & 2047, wy = (y + scy) & 2047;
-      const cell = (wy >> 3 & 31) * 64 + (wx >> 3 & 63);
-      const w = pat[tile[cell]*8 + (wy & 7)], b = wx & 7;
+      const cell = (wy >> 3 & 31) * 64 + (wx >> 3 & 63), a = attr[cell];
+      const row = a & 0x40 ? 7 - (wy & 7) : wy & 7;    // FLIP_Y de la celda
+      const w = pat[tile[cell]*8 + row], b = a & 0x20 ? 7 - (wx & 7) : wx & 7;  // FLIP_X
       const bc = (w >> (15 - b) & 1) << 1 | (w >> (7 - b) & 1);
       const s = sprPix(sl, x);
-      if (s && !s.prio) c = s.color;                   // sprite delante
-      else if (bc)      c = pal[(attr[cell] & 3)*4 + bc];
+      if (bc && (a & 0x80)) c = bgp[(a & 7)*4 + bc];   // PRIO de celda: tapa al sprite
+      else if (s && !s.prio) c = s.color;              // sprite delante
+      else if (bc)      c = bgp[(a & 7)*4 + bc];
       else if (s)       c = s.color;                   // PRIO=1: en los huecos del fondo
     }
     pixel(v, h, c);

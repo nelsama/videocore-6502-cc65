@@ -11,7 +11,8 @@ stile   = ptr2+1
 sflags  = ptr3
 xt      = ptr3+1
 _vc_sprite16_set:
-        and #$F7
+        and #<(~VC_SPR_XBIT8)   ; el bit 8 de X lo pone la rutina; el bit 3
+                                ; (paleta alta, 4-7) se respeta
         sta sflags
         jsr popa
         sta stile

@@ -45,7 +45,12 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   │   ├── startup.s
 │   │   ├── piskel2c.py         # convierte .piskel a arrays C
 │   │   └── *.piskel
-│   └── palette/        # Demo de paletas programables (colores en vivo)
+│   ├── palette/        # Demo de paletas programables (colores en vivo)
+│   │   ├── include/romapi.h
+│   │   ├── main.c
+│   │   ├── startup.s
+│   │   └── makefile
+│   └── novedades/      # Prueba de flips de tile, PRIO de celda y 8+8 paletas
 │       ├── include/romapi.h
 │       ├── main.c
 │       ├── startup.s
@@ -109,7 +114,7 @@ Enlaza con `output/vc.lib` y `config/programa.cfg`.
 
 ## Ejemplos
 
-Hay cuatro ejemplos en `examples/`, cada uno con su propio makefile:
+Hay cinco ejemplos en `examples/`, cada uno con su propio makefile:
 
 - **`examples/demo/`** — demo que usa la biblioteca completa: carga de tileset,
   mundo con scroll, sprite animado, objeto 16×16 (con `SCALE2X`), HUD con split
@@ -121,6 +126,9 @@ Hay cuatro ejemplos en `examples/`, cada uno con su propio makefile:
   para convertir archivos `.piskel` a arrays C.
 - **`examples/palette/`** — paletas programables: cambia los colores en vivo
   reescribiendo las entradas de paleta (`vc_pal_set_*`, `vc_pal_load_*`).
+- **`examples/novedades/`** — pantalla de prueba de las funciones nuevas del core:
+  flips de tile (`VC_ATTR_FLIP_X/Y`), prioridad de celda (`VC_ATTR_PRIO`) y las
+  paletas 4-7 de fondo y de sprite. Cada zona dice qué debe verse; ver su README.
 
 ## Documentación
 
