@@ -65,6 +65,11 @@
 #define VID_SETUP       (*(volatile uint8_t *)0xF016)
 #define VID_SETUP_ST    (*(volatile uint8_t *)0xF017)
 #define VID_FONT_COLOR  (*(volatile uint8_t *)0xF018)
+#define VID_LS_CTRL     (*(volatile uint8_t *)0xF019)
+#define VID_LS_LINE     (*(volatile uint8_t *)0xF01A)
+#define VID_LS_LO       (*(volatile uint8_t *)0xF01B)
+#define VID_LS_HI       (*(volatile uint8_t *)0xF01C)
+#define VID_OAM_COMMIT  (*(volatile uint8_t *)0xF01D)
 #else
 #define VID_ADDR_LO   (*(volatile uint8_t *)0xD800)  /* W: dir baja VRAM     */
 #define VID_ADDR_HI   (*(volatile uint8_t *)0xD801)  /* W: área + dir alta   */
@@ -91,6 +96,11 @@
 #define VID_SETUP       (*(volatile uint8_t *)0xD816) /* W: dispara setup de VRAM */
 #define VID_SETUP_ST    (*(volatile uint8_t *)0xD817) /* R: estado del setup      */
 #define VID_FONT_COLOR  (*(volatile uint8_t *)0xD818) /* W: color del trazo (0-3) */
+#define VID_LS_CTRL     (*(volatile uint8_t *)0xD819) /* W: tabla por línea: bit0 X, bit1 Y */
+#define VID_LS_LINE     (*(volatile uint8_t *)0xD81A) /* W: línea a escribir (avanza sola) */
+#define VID_LS_LO       (*(volatile uint8_t *)0xD81B) /* W: valor bits 7:0           */
+#define VID_LS_HI       (*(volatile uint8_t *)0xD81C) /* W: bits 2:0 + bit7 tabla Y: escribe */
+#define VID_OAM_COMMIT  (*(volatile uint8_t *)0xD81D) /* W: copia la sombra a la OAM en el próximo VBLANK */
 #endif
 
 /* ===========================================================================
@@ -138,7 +148,7 @@
 #define VC_NUM_TILES_BANK     256   /* patrones por banco                     */
 #define VC_NUM_SPRITE_PAT     256   /* patrones de sprite utilizables (0..255)*/
 #define VC_NUM_SPRITES        32    /* slots de OAM                           */
-#define VC_SPRITES_PER_LINE   12    /* máximo por línea (del 13.º no se ven)  */
+#define VC_SPRITES_PER_LINE   16    /* máximo por línea (del 17.º no se ven; core anterior: 12) */
 #define VC_MIN_SPACE          0x20  /* fuente ASCII $20-$7F ocupa estos tiles */
 
 /* Tile vacío: color 0 del fondo = transparente (se ve BG_COLOR).
@@ -417,6 +427,23 @@ void     vc_set_raster(uint8_t line0, uint8_t line1);      /* 0xFF = sin banda *
 void     vc_set_band2_scroll(uint16_t x, uint16_t y);
 void     vc_set_band3_scroll(uint16_t x, uint16_t y);
 
+/* --- Tabla de scroll por línea ($D819-$D81C) ---
+ * Un scroll X y/o Y distinto para CADA línea lógica (0-239), que el hardware
+ * aplica solo, sin gastar CPU: parallax de muchas franjas, ondas de agua o de
+ * calor, carreteras pseudo-3D... Con la tabla de un eje activa, ese eje ignora
+ * el scroll normal y las bandas; el otro eje sigue como siempre.
+ * Apagada por defecto. Necesita el core con tabla por línea (en uno anterior
+ * estas funciones no hacen nada visible).
+ *   eje / ejes: VC_LS_X, VC_LS_Y (en _enable se pueden combinar con |). */
+#define VC_LS_X               0x01  /* tabla del scroll X                     */
+#define VC_LS_Y               0x02  /* tabla del scroll Y                     */
+#define VC_LS_LINES           240   /* líneas lógicas con efecto (0-239)      */
+void     vc_line_scroll_enable(uint8_t ejes);               /* 0 = apagada    */
+void     vc_line_scroll_set(uint8_t eje, uint8_t linea, uint16_t valor);
+void     vc_line_scroll_load(uint8_t eje, uint8_t primera, uint8_t cuantas,
+                             const uint16_t *valores);      /* cuantas líneas */
+void     vc_line_scroll_fill(uint8_t eje, uint16_t valor);  /* todas las líneas */
+
 /* --- Paletas programables ($D813-$D815) ---
  * Fija el puntero de entrada (0-63: ver el mapa de §5, VC_PAL_BG/VC_PAL_SPR).
  * Escríbelo una vez y luego usa vc_pal_set/vc_pal_load (auto-incrementan). */
@@ -456,6 +483,31 @@ typedef struct {
     uint8_t  flags;     /* VC_SPR_* | paleta                                         */
     uint8_t  coll;      /* VC_COLL_*                                                 */
 } vc_sprite_t;
+
+/* --- OAM sombra ($D900-$D99F) y copia en el VBLANK ($D81D) ---
+ * La OAM sombra es una copia de la OAM de 160 bytes (32 sprites x 5 campos, el
+ * mismo formato que vc_sprite_t), mapeada en $D900. Se LEE y se ESCRIBE como
+ * memoria normal (sin el puerto $D800-$D802) cuando se quiera;
+ * escribir $D81D pide copiarla entera a la OAM al EMPEZAR el próximo VBLANK
+ * (el hardware tarda ~6 us; el CPU no se para). El frame en curso no cambia:
+ * el cambio de los 32 sprites es atómico, sin parpadeos ni sprites a medias.
+ *
+ *   Recomendado - la sombra ES la tabla de sprites del juego (0 bytes de RAM):
+ *       VC_OAM_SHADOW[n].y += vy; ...   // leer, modificar, escribir
+ *       vc_oam_commit();                // una vez por frame
+ *   Alternativa - array propio en RAM (código anterior):
+ *       vc_sprite_t oam[VC_NUM_SPRITES];
+ *       ... oam[n].x_lo = x; oam[n].y = y; ...
+ *       vc_oam_dma(oam);     // copia los 160 bytes a la sombra + pide la copia
+ *
+ * vc_oam_dma() tarda ~0,7 ms (copia por software) y se puede llamar en
+ * cualquier momento del frame. Las escrituras por el puerto ($D800-$D802)
+ * siguen funcionando, pero la próxima copia las pisa (la sombra manda).
+ * La sombra arranca sin definir: rellenarla entera antes del primer commit.
+ * Necesita el core con OAM sombra; en uno anterior no hace nada. */
+#define VC_OAM_SHADOW   ((vc_sprite_t *)0xD900)
+void     vc_oam_dma(const vc_sprite_t *oam);
+void     vc_oam_commit(void);
 
 void     vc_sprite_set(uint8_t spr, const vc_sprite_t *s);
 void     vc_sprite_move(uint8_t spr, uint16_t x, uint8_t y, uint8_t base_flags);

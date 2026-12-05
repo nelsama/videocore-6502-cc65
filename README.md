@@ -55,7 +55,12 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   │   ├── main.c
 │   │   ├── startup.s
 │   │   └── makefile
-│   └── bancos/         # Prueba de 512 tiles (2 bancos) y 256 patrones de sprite
+│   ├── bancos/         # Prueba de 512 tiles (2 bancos) y 256 patrones de sprite
+│   │   ├── include/romapi.h
+│   │   ├── main.c
+│   │   ├── startup.s
+│   │   └── makefile
+│   └── raster/         # Prueba de tabla por línea, OAM sombra y 16 sprites/línea
 │       ├── include/romapi.h
 │       ├── main.c
 │       ├── startup.s
@@ -119,7 +124,7 @@ Enlaza con `output/vc.lib` y `config/programa.cfg`.
 
 ## Ejemplos
 
-Hay seis ejemplos en `examples/`, cada uno con su propio makefile:
+Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
 
 - **`examples/demo/`** — demo que usa la biblioteca completa: carga de tileset,
   mundo con scroll, sprite animado, objeto 16×16 (con `SCALE2X`), HUD con split
@@ -136,6 +141,9 @@ Hay seis ejemplos en `examples/`, cada uno con su propio makefile:
   paletas 4-7 de fondo y de sprite. Cada zona dice qué debe verse; ver su README.
 - **`examples/bancos/`** — pantalla de prueba de los 512 tiles (banco 1,
   `VC_ATTR_BANK1`, `vc_load_bg_pattern_bank`) y de los patrones de sprite 128-255.
+- **`examples/raster/`** — tabla de scroll por línea (onda y parallax de 4 franjas,
+  `vc_line_scroll_*`), OAM sombra (16 bolas movidas en `VC_OAM_SHADOW`, sin copia en RAM) y una fila
+  de 16 sprites en la misma línea.
 
 ## Documentación
 

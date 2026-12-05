@@ -22,7 +22,7 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 4. **"Patrón" ≠ "tile".** El patrón es el dibujo (2 planos de 8 bytes); el tile es
    el índice. El tilemap guarda índices.
 5. **Lo que se mueve libre píxel a píxel → sprites. Lo que es rejilla o son
-   muchos → tiles.** Máx. **32 sprites**, **12 por línea**.
+   muchos → tiles.** Máx. **32 sprites**, **16 por línea**.
 6. **El estado del juego vive en RAM** (arrays propios). La VRAM solo lo refleja.
    Nunca "consultes la VRAM" para saber qué hay: guarda tú el estado.
 7. **Sin scroll**: deja el scroll a 0 y no uses bandas. Todo el juego cabe en la
@@ -83,8 +83,8 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 ## 1.4 Sprites (OAM)
 
 - **32 sprites**, cada uno de **8×8** nativo (o 16×16 con `SCALE2X`).
-- **Máximo 12 sprites por línea horizontal**; del 13.º en adelante no se ven.
-  `OVERFLOW` se activa al llegar a 12 y se recalcula en cada línea: leído en VBLANK
+- **Máximo 16 sprites por línea horizontal**; del 17.º en adelante no se ven.
+  `OVERFLOW` se activa al llegar a 16 y se recalcula en cada línea: leído en VBLANK
   solo informa de la línea 239. **Planifica el reparto por fila.**
 - El campo `TILE` del OAM es el **índice de patrón de SPRITE (0-255)**, un banco
   **aparte** del fondo. No confundir con un tile de fondo.
@@ -430,7 +430,7 @@ cada N frames:
   (`col = x>>3`, `row = y>>3`) y consultar el array de vivos.
 - **Colisión bala↔jugador/UFO:** AABB (sprite-sprite).
 - **Sprites a usar:** nave (1), balas (2-3), explosiones (2), UFO (2). Respeta
-  **≤12 por línea**: limita los pools (p. ej. 2 misiles y 2 explosiones).
+  **≤16 por línea**: limita los pools (p. ej. 2 misiles y 2 explosiones).
 
 ## 5.3 Laberinto con movimiento píxel a píxel — **Pac-Man**
 
@@ -663,7 +663,7 @@ distinto color en la **misma** paleta → 3 colores por paleta sin más patrones
 | Síntoma | Causa probable | Solución |
 |---|---|---|
 | **No se ve un tile** | Índice fuera de rango; dibujado en `$20-$7F` (fuente); índice 0 (transparente); atributo con paleta cuyo color es el fondo | Revisa tile, rango y paleta |
-| **No se ve un sprite** | OAM escrita fuera del VBLANK; `Y ≥ 248`; >12 en la línea; `TILE` ≥ 128 | VBLANK, Y válido, reparto de línea |
+| **No se ve un sprite** | OAM escrita fuera del VBLANK; `Y ≥ 248`; >16 en la línea; patrón sin cargar | VBLANK, Y válido, reparto de línea |
 | **Sprite partido / franjas** | Escritura fuera del VBLANK | Mueve todo dentro de `vc_wait_vblank()`…`vc_wait_vblank_end()` |
 | **Nada reacciona** | `.lib` o **bitstream del FPGA** desfasados | Recompara/regenera artefactos |
 | **El programa vuelve al monitor solo** | Basura en el UART con `'q'` | `flush_uart()` antes del bucle |
@@ -683,7 +683,7 @@ distinto color en la **misma** paleta → 3 colores por paleta sin más patrones
 - [ ] `setup_video()`: `wait_ready` → `vblank` → `clear_vram` → `bgcolor` → paletas → patrones.
 - [ ] **Todas** las escrituras de vídeo dentro del VBLANK.
 - [ ] Tiles propios fuera de `$20-$7F`.
-- [ ] Reparto de sprites **≤12 por línea** (revisado línea a línea).
+- [ ] Reparto de sprites **≤16 por línea** (revisado línea a línea).
 - [ ] Texto con **recorte** y centrado por cálculo; filas 1..28.
 - [ ] Entrada: `flush_uart()` antes del bucle; salida con `q`.
 - [ ] Colisiones coherentes con lo visible (hitbox ajustada).
@@ -792,7 +792,7 @@ VC_SPR_DISABLED (248)
 - Dibujar tiles propios dentro de `$20-$7F` (destruye la fuente).
 - Creer que un índice alto de OAM tiene prioridad (gana el **menor**).
 - Usar flip en tiles de fondo (no es fiable; usa sprites o 4 patrones).
-- Superponer >12 sprites en una línea horizontal.
+- Superponer >16 sprites en una línea horizontal.
 - Volver `main` sin limpiar (deja sprites/scroll/sonido).
 - Semilla de RNG fija (todo sale igual).
 - Olvidar `flush_uart()` (parece "reinicio").

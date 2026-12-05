@@ -96,7 +96,7 @@ Diferencias con los tiles:
 | Posición | fija a la cuadrícula (columna/fila) | libre, en píxeles (X, Y) |
 | Cuántos | hasta 512 patrones, 2048 celdas | **32 sprites** a la vez |
 | Colores | 4 (según paleta de la celda) | 4 (según paleta del sprite) |
-| Por línea | ilimitados | **máx. 12 por línea horizontal** |
+| Por línea | ilimitados | **máx. 16 por línea horizontal** |
 | Tamaño | 8×8 | 8×8 (o 16×16 al doble) |
 
 ### OAM
@@ -129,9 +129,9 @@ una tabla de **32 entradas**. En este core cada entrada son **5 bytes**:
 - **Transparencia:** el color 0 en un sprite es transparente (deja ver lo de detrás).
 - **También hay transparencia ENTRE sprites.** Donde el sprite de delante tiene un
   píxel transparente se ve el sprite de detrás; si no hay ninguno opaco, el fondo.
-- **12 sprites por línea:** si en una misma fila horizontal coinciden más de 12, el
+- **16 sprites por línea:** si en una misma fila horizontal coinciden más de 16, el
   hardware dibuja los primeros y **descarta el resto** de esa línea (el flag `OVERFLOW` se
-  activa ya al llegar a 12).
+  activa ya al llegar a 16).
 - **X es de 9 bits (0-511)** para cubrir todo el ancho; el bit 8 va aparte, dentro de
   los flags. La biblioteca lo gestiona sola al mover el sprite.
 
@@ -308,7 +308,7 @@ variaciones sobre este esqueleto.
 | **VBLANK** | intervalo entre frames en que es seguro escribir VRAM/OAM |
 | **Setup de VRAM** | limpieza de toda la VRAM (+ recarga de la fuente) hecha por el hardware, sin recorrer celdas |
 | **COLL_POINT** | píxel del sprite que el hardware comprueba contra el fondo sólido |
-| **OVERFLOW** | flag: la línea llegó a 12 sprites (el máximo); se recalcula en cada línea |
+| **OVERFLOW** | flag: la línea llegó a 16 sprites (el máximo); se recalcula en cada línea |
 | **Overscan** | el monitor recorta los bordes; las filas extremas pueden no verse |
 
 ---

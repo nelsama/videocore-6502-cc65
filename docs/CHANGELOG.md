@@ -19,6 +19,24 @@ solo el registro de cambios.
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
 > `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
 
+### Core con tabla por línea, OAM sombra y 16 sprites por línea (fpga-6502-16k, monitor v3.5.0)
+
+Los programas anteriores siguen funcionando igual: la tabla arranca apagada, la OAM
+sombra solo se copia si se pide, y con 12 sprites o menos por línea no cambia nada.
+
+- **Tabla de scroll por línea** (`$D819`-`$D81C`): `vc_line_scroll_enable(ejes)`,
+  `vc_line_scroll_set(eje, linea, valor)`, `vc_line_scroll_load(eje, primera, cuantas,
+  valores)` y `vc_line_scroll_fill(eje, valor)`, con `VC_LS_X`, `VC_LS_Y` y
+  `VC_LS_LINES`. Módulo `line_scroll.s`.
+- **OAM sombra** (`$D900`-`$D99F` y `$D81D`, de lectura y escritura): el juego puede
+  usarla directamente como su tabla de sprites (`VC_OAM_SHADOW[n]`) y llamar a
+  `vc_oam_commit()`; `vc_oam_dma(const vc_sprite_t *oam)` copia un array en RAM a la sombra y pide la copia a la OAM, que el hardware hace al empezar
+  el próximo VBLANK (atómica, sin parar el CPU). Módulo `oam_dma.s`.
+- **16 sprites por línea**: `VC_SPRITES_PER_LINE` = 16 (antes 12).
+- Registros nuevos en `video.h` y `vc.inc`: `VID_LS_CTRL`, `VID_LS_LINE`, `VID_LS_LO`,
+  `VID_LS_HI`, `VID_OAM_COMMIT` (también con `TEST_HOOKS`) y `VID_OAM_SHADOW` en `vc.inc`.
+- Nuevo ejemplo `examples/raster` y test `ls_dma_test`.
+
 ### Core con 512 tiles y 256 patrones de sprite (fpga-6502-16k, monitor v3.4.0)
 
 Los programas anteriores siguen funcionando igual: dejan a 0 el bit 3 del atributo y

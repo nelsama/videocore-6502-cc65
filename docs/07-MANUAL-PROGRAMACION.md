@@ -9,7 +9,8 @@
 > **caja negra** (registros y memoria). No necesitas conocer cómo está hecho por
 > dentro. Los ejemplos están en ensamblador (ca65 / cc65).
 
-**Versión del manual:** 3.1 (2026-11-24). **32 KB de RAM** (`$0000-$7FFF`).
+**Versión del manual:** 3.2 (2026-12-01). **32 KB de RAM** (`$0000-$7FFF`).
+En 3.2: 16 sprites por línea (§6.2c), OAM sombra (§6.5) y tabla de scroll por línea (§8.3).
 En 3.0: 12 sprites por línea, transparencia
 entre sprites y comportamiento exacto de `OVERFLOW`; resumen en el Apéndice B.1.
 
@@ -45,7 +46,8 @@ Si recompilas el hardware, anota aquí la versión del manual correspondiente.
 El vídeo funciona como un **coprocesador gráfico**. Tú (el programa) **no dibujas
 píxeles**: escribes **memoria de vídeo** (VRAM) y **registros**, y el vídeo se
 encarga de generar la imagen. Para ti es una caja negra: solo importan sus registros
-en `$D800`-`$D818` y la memoria de vídeo que llenas a través de ellos.
+en `$D800`-`$D81D`, la OAM sombra en `$D900`-`$D99F` y la memoria de vídeo que llenas
+a través de ellos.
 
 Tres capas, de atrás a delante:
 
@@ -149,6 +151,12 @@ práctica:
 | `$D816` | `SETUP` | W | **Dispara el setup de hardware** (limpiar VRAM + re-expandir fuente). Ver §11.3 |
 | `$D817` | `SETUP_ST` | R | Estado del setup: bit0 = BUSY, bit4 = VIDEO_READY. Ver §11.3 |
 | `$D818` | `FONT_COLOR` | W | **Color del trazo de la fuente** (0-3). Ver §4.5 |
+| `$D819` | `LS_CTRL` | W | **Tabla de scroll por línea**: bit 0 = tabla X activa, bit 1 = tabla Y activa. Ver §8.3 |
+| `$D81A` | `LS_LINE` | W | Línea lógica (0-239) que se va a escribir; avanza sola |
+| `$D81B` | `LS_LO` | W | Valor de la entrada, bits 7:0 |
+| `$D81C` | `LS_HI` | W | Bits 2:0 = bits 10:8 del valor; bit 7 = tabla (0 X, 1 Y) → **escribe la entrada y `LS_LINE++`** |
+| `$D81D` | `OAM_COMMIT` | W | Cualquier valor: **copia la OAM sombra a la OAM** al empezar el próximo VBLANK. Ver §6.5 |
+| `$D900`-`$D99F` | `OAM_SHADOW` | R/W | **OAM sombra**: 160 bytes de lectura y escritura, mismo formato que la OAM (§6.1). Ver §6.5 |
 
 ### 2.2 Encoding de `$D801` (área + dirección alta)
 
@@ -905,7 +913,7 @@ valen 0 (`pixcode 00`), ese píxel **no existe**: se ve lo que haya detrás (fon
 `BG_COLOR`). No depende del fondo ni de otros sprites.
 
 **2. Solo se dibuja UN sprite por píxel: el OPACO de menor índice.** El line buffer
-guarda los primeros 12 sprites de la línea en orden de índice; en cada píxel gana el
+guarda los primeros 16 sprites de la línea en orden de índice; en cada píxel gana el
 de índice más bajo **cuyo píxel no sea color 0**.
 
 | Píxel del sprite de índice bajo | Píxel del de índice alto | Se ve |
@@ -924,7 +932,7 @@ registros ni bits nuevos.
   mayor, aunque a él lo tape el fondo.
 - **Cambiar un patrón de sprite a mitad de pantalla:** la opacidad se lee al principio
   de cada línea física; la línea en curso puede usar la anterior.
-- **Límite de 12 por línea:** cuentan los sprites que cruzan la línea en Y, aunque sean
+- **Límite de 16 por línea:** cuentan los sprites que cruzan la línea en Y, aunque sean
   totalmente transparentes o estén fuera de pantalla en X.
 
 **Consejos de diseño:**
@@ -933,9 +941,9 @@ registros ni bits nuevos.
 - El orden visual se controla con el **índice del sprite** (menor = delante) y con
   **`PRIO`** (bit 5 de FLAGS) frente al fondo.
 
-> **Presupuesto:** máximo **12 sprites por línea**. Del 13.º en adelante se pierden;
-> `OVERFLOW` (bit 6 de `$D803`) se activa al llegar a 12. Dos personajes de 16×16 (2×2 sprites) ocupan
-> **2 sprites por línea cada uno**: sobran 8 para proyectiles y efectos.
+> **Presupuesto:** máximo **16 sprites por línea**. Del 17.º en adelante se pierden;
+> `OVERFLOW` (bit 6 de `$D803`) se activa al llegar a 16. Dos personajes de 16×16 (2×2 sprites) ocupan
+> **2 sprites por línea cada uno**: sobran 12 para proyectiles y efectos.
 
 ### 6.3 Escribir un campo del OAM
 
@@ -997,6 +1005,50 @@ sprite_put:
 > `oam_put` espera: **A = dato**, **X = sprite**, **Y = campo**. `sprite_put` toma
 > los datos de sus variables y los pasa uno a uno. El sprite queda **completo**
 > (los 5 campos); los sprites no usados deben llevar **Y ≥ 248** para deshabilitarse.
+
+### 6.5 OAM sombra (`$D900`-`$D99F`) y copia en el VBLANK (`$D81D`)
+
+Escribir los 32 sprites por el puerto indirecto cuesta unos 2.000-2.900 ciclos de CPU
+y, para que no se vean sprites a medias, hay que hacerlo dentro del VBLANK. La **OAM
+sombra** es una segunda copia de la OAM (160 bytes, el mismo formato de 5 bytes por
+sprite de §6.1) que se **lee y se escribe como memoria normal**, sin el puerto, en
+cualquier momento del frame: puede ser directamente la tabla de sprites del juego. Escribir `$D81D` pide al hardware que la pase **entera** a la OAM al
+**empezar el próximo VBLANK**:
+
+```asm
+OAM_SHADOW = $D900           ; sprite*5 + campo (X, Y, TILE, FLAGS, COLL)
+OAM_COMMIT = $D81D
+
+    ; ... en cualquier momento del frame:
+    INC OAM_SHADOW+0*5+0     ; jugador 1 pixel a la derecha (lee y escribe)
+    LDA OAM_SHADOW+0*5+1     ; Y del jugador
+    CLC : ADC vel_y
+    STA OAM_SHADOW+0*5+1
+    ; ...
+    STA OAM_COMMIT           ; cualquier valor: copia en el proximo VBLANK
+```
+
+- **El cambio es atómico**: el frame en curso se dibuja con la OAM de antes y el
+  siguiente con la sombra entera. Nunca se ven sprites a medio mover, aunque la
+  sombra se escriba en mitad de la pantalla.
+- **El CPU no se para**. La copia la hace el vídeo en ~6 µs al empezar el VBLANK
+  (línea física 480), antes del barrido de colisión (`SOLID_HIT`).
+- **Se lee como RAM**: leer `$D900`-`$D99F` devuelve lo último escrito, sin esperas.
+  Valen las instrucciones de lectura-modificación-escritura (`INC`, `DEC`, `ASL`,
+  `ROL`... también indexadas). No hace falta otra copia de las posiciones en RAM.
+  Lo que se lee es la sombra, no la OAM que se está dibujando: tras escribir, se lee
+  el valor nuevo aunque todavía no se haya hecho la copia.
+- **Escribe la sombra entera antes del primer commit**: arranca con valores sin
+  definir (usa `Y ≥ 248` en los sprites que no uses). Después basta con cambiar los
+  campos que cambien: la sombra conserva lo demás.
+- **Un commit por frame**: varias escrituras de `$D81D` antes del VBLANK equivalen a
+  una. Si se escribe durante el VBLANK, la copia espera al **siguiente** VBLANK.
+- **El puerto sigue funcionando**: lo escrito en la OAM por `$D800`-`$D802` vale hasta
+  la siguiente copia, que lo pisa. No mezcles los dos métodos en los mismos sprites.
+- **Durante el setup (`BUSY`)** la copia no se hace: queda pendiente hasta el primer
+  VBLANK con el setup terminado. El reset de la placa cancela una copia pendiente.
+- `$D800`/`$D801` no se tocan. Si el core no tiene OAM sombra, escribir `$D81D` o
+  `$D900`-`$D99F` no hace nada.
 
 ---
 
@@ -1106,6 +1158,46 @@ y **BAND3_X lo/hi ocupan `$D80F`/`$D810`** (ver la tabla de registros de §2.1).
 - Con `RASTER_LINE1=216`, la banda inferior cubre las **líneas 216..239 = filas 27..29**
   (la fila 27 del mapa se solapa también con la banda media). Recuerda que la **fila 29
   puede recortarse** por overscan: para el HUD inferior usa las **filas 27-28**.
+
+### 8.3 Tabla de scroll por línea (`$D819`-`$D81C`)
+
+Las bandas dan 3 cortes. La **tabla por línea** da un scroll X y/o Y **distinto para cada
+una de las 240 líneas lógicas**, que el hardware aplica solo, sin gastar CPU: parallax
+de muchas franjas, ondas de agua o de calor, carreteras pseudo-3D, efectos de espejo…
+
+| Dir | Registro | Significado |
+|-----|----------|-------------|
+| `$D819` | `LS_CTRL` | bit 0 = tabla X activa, bit 1 = tabla Y activa. **Al arrancar, 0** |
+| `$D81A` | `LS_LINE` | Línea (0-239) de la próxima escritura |
+| `$D81B` | `LS_LO` | Bits 7:0 del valor |
+| `$D81C` | `LS_HI` | Bits 2:0 = bits 10:8 del valor; **bit 7 = tabla** (0 = X, 1 = Y). Escribe la entrada y **avanza `LS_LINE`** (se detiene en 255) |
+
+- Con la tabla de un **eje** activa, la línea lógica `L` usa `tabla[L]` como scroll de
+  ese eje, **en vez del scroll de su banda** (`$D804`/`$D806`, `BAND2_*`, `BAND3_*`). El
+  otro eje sigue como siempre: se pueden mezclar, p. ej. bandas para Y y tabla para X.
+- El valor se aplica en las **dos líneas físicas** de la línea lógica, y en el mismo
+  instante en que hoy cambian las bandas (al final de la línea anterior).
+- Las tablas viven en el core (2 × 256 entradas de 11 bits). **No las borra el setup**
+  ni el reset; solo `LS_CTRL` vuelve a 0 con el reset.
+- **Colisión (`SOLID_HIT`):** en el VBLANK queda el scroll de la línea 239, así que el
+  barrido de colisión usa ese valor (igual que con las bandas usa el de la última).
+- Puedes reescribir la tabla en cualquier momento; si lo haces a mitad de imagen, las
+  líneas ya dibujadas usan el valor viejo hasta el frame siguiente.
+
+```asm
+; Onda en las líneas 24-175: X[L] = seno[(L + fase) & 31]
+    LDA #24 : STA $D81A          ; empezar en la línea 24
+    LDX fase
+    LDY #152                     ; 152 líneas
+@l: LDA seno,X : STA $D81B       ; valor (0-16)
+    LDA #$00   : STA $D81C       ; bits altos = 0, tabla X -> escribe y avanza
+    INX : TXA : AND #31 : TAX
+    DEY : BNE @l
+    LDA #$01 : STA $D819         ; activar solo la tabla X
+```
+
+Con la librería cc65: `vc_line_scroll_enable`, `vc_line_scroll_set`,
+`vc_line_scroll_load` y `vc_line_scroll_fill`.
 
 ---
 
@@ -1271,7 +1363,7 @@ arriba y deja la última línea en blanco. Se hace **copiando el tilemap** desde
 ```
 
 > **Recomendación:** la memoria de vídeo es de **solo escritura** (no se puede leer
-> de vuelta), así que la consola mantiene su propia **copia del texto en RAM**
+> de vuelta; la única excepción es la OAM sombra, §6.5), así que la consola mantiene su propia **copia del texto en RAM**
 > (1160 B para 29 filas) y la vuelca a la VRAM por bloques. Es lo estándar.
 
 ### 9.8 HUD de texto con split de raster
@@ -1489,12 +1581,12 @@ cajas (AABB) de los objetos, cuyas posiciones ya tienes en RAM:
 | Bit | Nombre | Significado |
 |-----|--------|-------------|
 | 7 | `VBLANK` | 1 = fuera de la zona visible (seguro escribir VRAM/OAM) |
-| 6 | `OVERFLOW` | 1 = la línea llegó a 12 sprites. Se recalcula **en cada línea**; no se limpia al leer |
+| 6 | `OVERFLOW` | 1 = la línea llegó a 16 sprites. Se recalcula **en cada línea**; no se limpia al leer |
 | 5 | `SOLID_HIT` | 1 = algún sprite tocó un tile sólido este frame. No se limpia al leer |
 | 4 | `VIDEO_READY` | 1 = inicialización de VRAM terminada (esperar al arrancar) |
 
-> **`OVERFLOW` (detalle):** el hardware dibuja como máximo **12 sprites por línea**; los
-> siguientes **se descartan en esa línea**. El flag se pone a 1 **al llegar a 12**, aunque
+> **`OVERFLOW` (detalle):** el hardware dibuja como máximo **16 sprites por línea**; los
+> siguientes **se descartan en esa línea**. El flag se pone a 1 **al llegar a 16**, aunque
 > no se pierda ninguno, y no indica *cuál* se descartó.
 
 > ⚠️ **Leer `$D803` no limpia `OVERFLOW` ni `SOLID_HIT`:**
@@ -1766,10 +1858,10 @@ wait_setup:
 | Sprites | 32 en OAM | Más requeriría otro hardware |
 | Coordenada X | **9 bits (0-511)** | bit 8 en FLAGS(2) → cubre toda la pantalla |
 | Coordenada Y | 8 bits (0-255) | pantalla 240 → sobra |
-| Sprites por línea | **12** | Al llegar a 12 → `OVERFLOW`; del 13.º en adelante se pierden. **Límite de este bitstream** (ver nota abajo) |
-| Sprites (patrones) | **128** (0..127) | 8×8, 2bpp; el campo TILE usa 7 bits (§6.0). **Todos utilizables**; 0-2 traen arte de demo |
-| Patrones de fondo | 256 | comparte rango con la fuente (`$20`-`$7F`) |
-| Paletas de fondo / sprite | 4 / 4 | cada una de 4 colores; **escribibles** por el CPU (§4.4) |
+| Sprites por línea | **16** | Al llegar a 16 → `OVERFLOW`; del 17.º en adelante se pierden. **Límite de este bitstream** (ver nota abajo) |
+| Sprites (patrones) | **256** (0..255) | 8×8, 2bpp; el campo TILE usa 8 bits (§6.0). **Todos utilizables**; 0-2 traen arte de demo |
+| Patrones de fondo | 512 (2 bancos) | la fuente ocupa `$20`-`$7F` del banco 0 |
+| Paletas de fondo / sprite | 8 / 8 | cada una de 4 colores; **escribibles** por el CPU (§4.4) |
 | Colores en pantalla | hasta 64 | 32 de fondo (8 paletas × 4) + 32 de sprite (8 × 4) |
 | Mapa | 64×32 | scroll con envoltura |
 | Framebuffer | **no hay** | los píxeles se generan al vuelo |
@@ -1782,9 +1874,9 @@ wait_setup:
 | Setup de VRAM (`$D816`) | limpia + re-expande fuente | ~120-275 µs; durante `BUSY` se ignoran escrituras CPU a VRAM/OAM |
 | Overscan del monitor | variable | las filas 0 y 29 pueden recortarse según el monitor |
 
-> **Sobre los 12 sprites por línea:** es el **límite de este bitstream** (`NSL = 12` en
-> `video_core.vhd`). Antes era 8. Los programas escritos para 8 funcionan igual, salvo que
-> ahora se ven los sprites 9.º a 12.º y `OVERFLOW` se activa a los 12.
+> **Sobre los 16 sprites por línea:** es el **límite de este bitstream** (`NSL = 16` en
+> `video_core.vhd`). Antes fue 8 y luego 12. Los programas escritos para 12 funcionan igual,
+> salvo que ahora se ven los sprites 13.º a 16.º y `OVERFLOW` se activa a los 16.
 
 > **Sobre los 256 patrones de sprite:** el banco ha crecido de 64 a 128 y luego a 256
 > (TILE de 8 bits). La API no cambia: mismos registros y misma fórmula
@@ -1813,7 +1905,7 @@ wait_setup:
 1. **Actualiza todo en VBLANK** (OAM, scroll, paletas). Nunca a mitad del frame.
 2. **Rellena el mundo** completo (64×32) antes de hacer scroll.
 3. **Espera VIDEO_READY** al arrancar antes de tocar la VRAM.
-4. **No superes 12 sprites por línea**.
+4. **No superes 16 sprites por línea**.
 5. **Colisión de juego = software**: guarda X/Y de los objetos y compáralas.
 6. **HUD arriba:** reserva la fila 0 del tilemap (margen) y usa las filas 1+.
 7. **No uses las filas 0 ni 29 para información crítica:** dependiendo del monitor
@@ -2021,12 +2113,15 @@ plano 0 en el byte bajo, plano 1 en el alto.
 `bgp[0..31]` = fondo y `spp[0..31]` = sprite (índice `paleta*4 + color`, paleta 0-7), en
 RGB444. Con `PAL_PTR`: `bgp[i]` es la entrada `i` (i < 16) o `16 + i` (i ≥ 16), y
 `spp[i]` es la `16 + i` (i < 16) o `32 + i` (i ≥ 16). `BG_COLOR = bgp[15]`.
+`LSX[0..255]`, `LSY[0..255]` = tablas de scroll por línea y `LS_CTRL` = `$D819` (§8.3).
+La OAM sombra (§6.5) no cambia el modelo: al empezar el VBLANK (`v = 480`, antes del
+barrido de colisión) deja la OAM igual que 160 escrituras del CPU.
 
 ```js
 // Evaluador: se ejecuta al empezar cada linea FISICA. y = linea logica 0..239.
 function slots(y) {
   const r = [];
-  for (let n = 0; n < 32 && r.length < 12; n++) {      // orden de OAM; los demas se pierden
+  for (let n = 0; n < 32 && r.length < 16; n++) {      // orden de OAM; los demas se pierden
     const o = oam.subarray(n*5, n*5+5), f = o[3], big = f >> 4 & 1;
     const dy = y - o[1];                               // sin envoltura vertical
     if (dy < 0 || dy >= (big ? 16 : 8)) continue;      // X NO influye: fuera de pantalla tambien cuenta
@@ -2055,7 +2150,9 @@ function sprPix(sl, x) {
 // Frame completo, en pixeles fisicos (v = 0..479, h = 0..719).
 let band = R0 == 0xFF ? 1 : 0;                         // R0=$D809  R1=$D80E
 for (let v = 0; v < 480; v++) {
-  const y = v >> 1, [scx, scy] = [TOP, MID, BOT][band]; // TOP=$D80A.. MID=$D804.. BOT=$D80F..
+  const y = v >> 1, [bx, by] = [TOP, MID, BOT][band];   // TOP=$D80A.. MID=$D804.. BOT=$D80F..
+  const scx = LS_CTRL & 1 ? LSX[y] : bx;             // tabla por linea ($D819-$D81C):
+  const scy = LS_CTRL & 2 ? LSY[y] : by;             //   gana a la banda en su eje
   const sl = slots(y);
   for (let h = 0; h < 720; h++) {
     let c = bgp[15];                                   // BG_COLOR (y margenes)
@@ -2100,7 +2197,7 @@ Leer **no limpia nada**. Bits 3:0 = 0.
 | Bit | Regla exacta |
 |---|---|
 | 7 `VBLANK` | 1 en las líneas físicas 480-524 |
-| 6 `OVERFLOW` | `lleno(v) OR lleno(v-1)`, con `lleno(v)` = 12 sprites o más en esa línea física |
+| 6 `OVERFLOW` | `lleno(v) OR lleno(v-1)`, con `lleno(v)` = 16 sprites o más en esa línea física |
 | 5 `SOLID_HIT` | Se pone a 0 al empezar la línea 480, se recalcula en ~65 píxeles físicos (8 ciclos de CPU) y se mantiene hasta el siguiente `VBLANK` |
 | 4 `VIDEO_READY` | 0 durante init y `SETUP` |
 
@@ -2135,15 +2232,15 @@ Salvo que se diga otra cosa: sprites 1× opacos, `PRIO=0`, y los no usados en `Y
 
 | # | Escena | Resultado |
 |---|---|---|
-| 1 | Sprites 0-12 con la misma Y, sin solaparse | Se ven los índices 0-11; el 12 no |
-| 2 | Ídem, con el sprite 0 a `Y=248` | Se ven del 1 al 12 (el 0 no ocupa hueco) |
-| 3 | Ídem, con el sprite 0 en X=400 | Se ven del 1 al 11; el 0 ocupa hueco fuera de pantalla |
+| 1 | Sprites 0-16 con la misma Y, sin solaparse | Se ven los índices 0-15; el 16 no |
+| 2 | Ídem, con el sprite 0 a `Y=248` | Se ven del 1 al 16 (el 0 no ocupa hueco) |
+| 3 | Ídem, con el sprite 0 en X=400 | Se ven del 1 al 15; el 0 ocupa hueco fuera de pantalla |
 | 4 | Sprite 0 con píxel color 0 sobre sprite 1 opaco | Se ve el sprite 1 |
 | 5 | Sprite 0 opaco `PRIO=1` sobre sprite 1 opaco `PRIO=0`, con fondo opaco | Se ve el **fondo** |
 | 6 | Igual que 5, con fondo color 0 | Se ve el **sprite 0** |
-| 7 | 11 sprites en una línea | `OVERFLOW` = 0 |
-| 8 | 12 sprites en una línea | `OVERFLOW` = 1 en esa línea y en la física siguiente; se dibujan todos |
-| 9 | 12 sprites en y=100, ninguno en y=239; leer en `VBLANK` pasada la línea 480 | `OVERFLOW` = 0 |
+| 7 | 15 sprites en una línea | `OVERFLOW` = 0 |
+| 8 | 16 sprites en una línea | `OVERFLOW` = 1 en esa línea y en la física siguiente; se dibujan todos |
+| 9 | 16 sprites en y=100, ninguno en y=239; leer en `VBLANK` pasada la línea 480 | `OVERFLOW` = 0 |
 | 10 | Sprite 2× en X=312 | Se ven 8 columnas; no reaparece por la izquierda |
 | 11 | Sprite en X=511 | No se ve (no equivale a X=-1) |
 

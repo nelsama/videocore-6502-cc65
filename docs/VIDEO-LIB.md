@@ -550,7 +550,7 @@ Puntos de colisión: `VC_COLL_TOPLEFT`, `VC_COLL_CENTER`, `VC_COLL_FEET`,
 > flag ocupa **16×16** en pantalla leyendo **un único patrón** (cada fila y columna
 > se repite). No lee `patron+1/+2/+3`. Para un 16×16 real (4 dibujos distintos) usa
 > **4 sprites** de 8×8 (lo que hace `vc_sprite16_set`). El sprite 2× sigue ocupando
-> **1 slot** de los 12 por línea.
+> **1 slot** de los 16 por línea.
 
 > ⚠️ **`vc_sprite16_set()` fija `COLL = centro` (`$24`) en los 4 cuadrantes.**
 > El centro **no es un punto neutro**: cae 4 px dentro del sprite y, si el objeto
@@ -657,6 +657,78 @@ vc_set_raster(24, 216);      /* fin banda sup / fin banda media (0xFF = off) */
 vc_set_band2_scroll(0, 0);   /* scroll de la banda superior (HUD fijo) */
 vc_set_band3_scroll(0, 0);   /* scroll de la banda inferior */
 ```
+
+### Tabla de scroll por línea
+
+Un scroll X y/o Y **distinto en cada una de las 240 líneas**, que el hardware aplica solo
+(sin gastar CPU durante la imagen): parallax de muchas franjas, ondas, carreteras.
+
+| Función | Descripción |
+|---|---|
+| `vc_line_scroll_enable(ejes)` | Activa la tabla: `VC_LS_X`, `VC_LS_Y` o `VC_LS_X \| VC_LS_Y`; `0` = apagada |
+| `vc_line_scroll_set(eje, linea, valor)` | Fija el scroll de una línea (`eje` = `VC_LS_X` o `VC_LS_Y`) |
+| `vc_line_scroll_load(eje, primera, cuantas, valores)` | Carga `cuantas` líneas seguidas desde un array `uint16_t` |
+| `vc_line_scroll_fill(eje, valor)` | Pone todas las líneas al mismo valor |
+
+```c
+static const uint8_t seno32[32] = { 8,10,11,12,14,15,15,16, /* ... */ };
+static uint16_t onda[152 + 32];                       /* onda periódica */
+
+vc_line_scroll_fill(VC_LS_X, 0);                      /* todo a 0 (cabecera quieta) */
+vc_line_scroll_enable(VC_LS_X);                       /* solo el eje X */
+for (;;) {
+    vc_wait_vblank();
+    vc_line_scroll_load(VC_LS_X, 24, 152, &onda[t & 31]);   /* onda animada */
+    t++;
+}
+```
+
+- Con la tabla de un eje activa, **ese eje ignora** `vc_set_scroll_*` y las bandas; el
+  otro eje sigue como siempre (se pueden combinar).
+- La tabla la conserva el hardware (no la borra `vc_clear_vram`); al salir de un juego,
+  `vc_line_scroll_enable(0)`.
+- `SOLID_HIT` usa en el VBLANK el scroll de la línea 239.
+- Necesita el core con tabla por línea: en uno anterior no hace nada.
+
+### OAM sombra
+
+La **OAM sombra** (`$D900`-`$D99F`) es una copia de los 32 sprites (160 bytes, el mismo
+formato que `vc_sprite_t`) que se **lee y se escribe** como memoria normal. `vc_oam_commit()`
+(registro `$D81D`) pide al hardware que la pase entera a la OAM al **empezar el próximo
+VBLANK**: el cambio es atómico (nunca se ven sprites a medio mover) y el CPU no se para.
+
+**Opción A — usar la sombra como tabla de sprites** (recomendado: 0 bytes de RAM y
+nada que copiar):
+
+```c
+VC_OAM_SHADOW[3].x_lo += 2;           /* se lee y se escribe como un array normal */
+VC_OAM_SHADOW[3].y = y;
+if (VC_OAM_SHADOW[3].y > 200) ...     /* las colisiones pueden leer de aquí */
+vc_oam_commit();                      /* una vez por frame */
+```
+
+**Opción B — array propio en RAM** (código anterior, o si se quiere una copia):
+
+```c
+vc_sprite_t oam[VC_NUM_SPRITES];      /* la "OAM" del juego, en RAM */
+
+/* durante el frame: modificar el array como cualquier variable */
+oam[3].x_lo = x; oam[3].y = y; oam[3].flags = VC_SPPAL_2;
+
+vc_oam_dma(oam);                      /* copia a la sombra + commit (~0,7 ms) */
+```
+
+- Se puede llamar en **cualquier momento del frame**, no hace falta esperar al VBLANK:
+  el frame en curso no cambia y el siguiente sale con los 32 sprites nuevos.
+- La sombra arranca sin definir: rellénala entera (por ejemplo con `vc_oam_dma` o un
+  bucle) antes del primer commit, con `y` ≥ 248 en los sprites sin usar.
+- Al leer se obtiene la sombra (lo último escrito), no la OAM que se está dibujando.
+- Varias llamadas antes del VBLANK equivalen a una. Si se llama durante el VBLANK, la
+  copia espera al siguiente.
+- Lo escrito por el puerto (`vc_sprite_move`, `vc_sprite_set`...) vale hasta la
+  siguiente copia, que lo pisa: no mezcles los dos métodos en los mismos sprites.
+- La X de 9 bits va como siempre: bit 8 en `flags` (`VC_SPR_XBIT8`).
+- Necesita el core con OAM sombra: en uno anterior no hace nada.
 
 ### Texto
 
@@ -914,6 +986,11 @@ VC_SPR_PAL(n)  VC_SPR_PAL_HI              /* paleta de sprite 0-7 -> FLAGS */
 /* Atributo de celda */
 VC_ATTR_SOLID  VC_ATTR_FLIP_X  VC_ATTR_FLIP_Y  VC_ATTR_PRIO  VC_ATTR_BANK1
 VC_TILE_LO(t)  VC_TILE_BANK(t)            /* tile 0-511 -> celda + atributo */
+/* Tabla de scroll por línea y OAM sombra */
+VC_LS_X  VC_LS_Y  VC_LS_LINES (240)
+vc_line_scroll_enable(ejes)  vc_line_scroll_set(eje,linea,valor)
+vc_line_scroll_load(eje,primera,cuantas,valores)  vc_line_scroll_fill(eje,valor)
+vc_oam_dma(oam)  vc_oam_commit()  VC_OAM_SHADOW[n]   VC_SPRITES_PER_LINE (16)
 /* Paleta de texto: la fuente pinta color 3 -> VC_TINTA(paleta) */
 VC_TINTA(VC_BGPAL_0)  VC_TINTA(VC_BGPAL_3)
 /* Índice de color dentro de una paleta (para patrones de tile) */
@@ -992,7 +1069,7 @@ texto y colisiones. Úsala como plantilla. El resto de ejemplos
   (0-29), pero la fila 0 se ve desplazada por el pipeline y la **fila 29 puede
   quedar fuera** por overscan. **Usa las filas 1..28** para contenido crítico
   (HUD, marcadores); deja 0 y 29 como margen.
-- Máx. **12 sprites por línea** (`VC_SPRITES_PER_LINE`). Del 13.º en adelante no se
+- Máx. **16 sprites por línea** (`VC_SPRITES_PER_LINE`). Del 17.º en adelante no se
   ven. Cuentan todos los que cruzan la línea en Y, aunque sean transparentes o estén
   fuera de pantalla en X.
 - **`VC_STATUS_OVERFLOW`** se activa al **llegar** a 12 y se recalcula **en cada

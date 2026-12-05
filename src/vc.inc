@@ -40,6 +40,12 @@ VID_PAL_HI      = VID_BASE + $15
 VID_SETUP       = VID_BASE + $16
 VID_SETUP_ST    = VID_BASE + $17
 VID_FONT_COLOR  = VID_BASE + $18
+VID_LS_CTRL     = VID_BASE + $19        ; tabla de scroll por linea: control
+VID_LS_LINE     = VID_BASE + $1A        ;   linea a escribir (avanza sola)
+VID_LS_LO       = VID_BASE + $1B        ;   valor bits 7:0
+VID_LS_HI       = VID_BASE + $1C        ;   bits 2:0 + bit 7 (0 = X, 1 = Y): escribe
+VID_OAM_COMMIT  = VID_BASE + $1D        ; copiar la OAM sombra a la OAM en el proximo VBLANK
+VID_OAM_SHADOW  = $D900                 ; OAM sombra: 160 bytes de lectura y escritura ($D900-$D99F)
 
 AREA_TILEMAP    = $00
 AREA_ATTR       = $40
