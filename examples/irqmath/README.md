@@ -32,8 +32,11 @@ FIN (q = salir)
 | 4 | Con un bucle de ~25 ms (un frame y medio), `vc_wait_frame` devuelve 2: no se pierde ningún VBLANK |
 | 5 | Tiempo de 500 productos y divisiones; incluye el bucle y el generador aleatorio, así que la ganancia de la operación sola es mayor |
 
-En un core sin la Fase 23, la prueba 1 da errores, la 2 sale `0000000000` y la 3 se
-queda esperando (no llega ninguna IRQ).
+Si el bitstream no tiene el multiplicador/divisor (por ejemplo, porque `src/math_unit.vhd`
+no entró en la compilación: Gowin sólo avisa con `EX4760`), sale primero
+`0) FALLO: el multiplicador/divisor ($C050) no responde` y todos los números se imprimen
+como 0, porque la rutina que los escribe divide con `hw_div16`. En un core sin la Fase 23
+la prueba 2 sale `0000000000` y la 3 se queda esperando (no llega ninguna IRQ).
 
 ## API que usa
 

@@ -39,6 +39,14 @@ int main(void) {
 
     rom_uart_puts("\r\nPrueba Fase 23 (libreria)\r\n");
 
+    /* 0. La unidad existe? Sin ella $C050-$C05F leen 0 y dec16 (que divide
+     *    con hw_div16/hw_mod16) imprimiria 0 en todos los numeros. */
+    MU_CTRL = 0; MU_A = 300; MU_B = 7;
+    if (MU_PLO != 2100 || MU_Q != 42 || MU_R != 6) {
+        rom_uart_puts("0) FALLO: el multiplicador/divisor ($C050) no responde.\r\n"
+                      "   Bitstream sin src/math_unit.vhd? Los numeros de abajo no valen.\r\n");
+    }
+
     /* 1. hw_* contra cc65 */
     err = 0;
     for (i = 0; i < 2000; i++) {
