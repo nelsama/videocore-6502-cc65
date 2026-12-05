@@ -10,7 +10,7 @@ solo el registro de cambios.
 
 ## [Sin publicar]
 
-> **Alineado con:** Manual de Programación del Core de Vídeo **v3.1**
+> **Alineado con:** Manual de Programación del Core de Vídeo **v3.3**
 > (hardware de referencia `6502_board_v3`, con **setup de VRAM por hardware**). Ver
 > [`07-MANUAL-PROGRAMACION.md`](07-MANUAL-PROGRAMACION.md). Al recompilar el core,
 > revisa esa versión antes de dar por buena esta de la librería.
@@ -18,6 +18,25 @@ solo el registro de cambios.
 > Última revisión frente al core: `e4c959b` (2026-11-30). Anteriores: `e396a49`, `0ae9253`, `7ac602f`, `f8e2069`, `b2aff50`,
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
 > `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
+
+### Core con IRQ de vídeo, colisión sprite↔sprite y multiplicador/divisor (fpga-6502-16k, monitor v3.6.0)
+
+Los programas anteriores siguen funcionando igual: las IRQ de vídeo arrancan apagadas
+y los registros nuevos no cambian nada si no se usan.
+
+- **IRQ de vídeo** (`$D81E`-`$D820`, monitor v3.6.0 con vector en `$077E`):
+  `vc_irq_install()`, `vc_wait_frame()`, `vc_irq_line(linea, rutina)`,
+  `vc_irq_remove()` y el contador `vc_frames`. Módulo `irq.s`.
+- **Colisión sprite↔sprite por hardware** (`$D821`-`$D824`): `vc_spr_hit(n)` y
+  `VC_STATUS_SPR_HIT`. Módulo `spr_hit.s`.
+- **Multiplicador/divisor** (`$C050`-`$C05F`): nuevo `mathhw.h` con `hw_mul16`,
+  `hw_muls16`, `hw_div16`, `hw_mod16`, `hw_divs16`, `hw_mods16` y las macros `MU_*`.
+  Módulo `mathhw.s`.
+- Registros nuevos en `video.h` y `vc.inc`: `VID_IRQ_CTRL`, `VID_IRQ_LINE`,
+  `VID_IRQ_STAT`, `VID_SPR_COLL` (también con `TEST_HOOKS`), y `VC_IRQ_VBLANK`,
+  `VC_IRQ_LINE`. En `vc.inc`, `IRQ_VEC` y `MU_*`.
+- Nuevo test `f23_test`. Probado en la placa con un programa en C: mismos resultados
+  que en el emulador.
 
 ### Core con tabla por línea, OAM sombra y 16 sprites por línea (fpga-6502-16k, monitor v3.5.0)
 

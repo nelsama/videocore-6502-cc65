@@ -70,6 +70,10 @@
 #define VID_LS_LO       (*(volatile uint8_t *)0xF01B)
 #define VID_LS_HI       (*(volatile uint8_t *)0xF01C)
 #define VID_OAM_COMMIT  (*(volatile uint8_t *)0xF01D)
+#define VID_IRQ_CTRL    (*(volatile uint8_t *)0xF01E)
+#define VID_IRQ_LINE    (*(volatile uint8_t *)0xF01F)
+#define VID_IRQ_STAT    (*(volatile uint8_t *)0xF020)
+#define VID_SPR_COLL    ((volatile uint8_t *)0xF021)
 #else
 #define VID_ADDR_LO   (*(volatile uint8_t *)0xD800)  /* W: dir baja VRAM     */
 #define VID_ADDR_HI   (*(volatile uint8_t *)0xD801)  /* W: área + dir alta   */
@@ -101,6 +105,10 @@
 #define VID_LS_LO       (*(volatile uint8_t *)0xD81B) /* W: valor bits 7:0           */
 #define VID_LS_HI       (*(volatile uint8_t *)0xD81C) /* W: bits 2:0 + bit7 tabla Y: escribe */
 #define VID_OAM_COMMIT  (*(volatile uint8_t *)0xD81D) /* W: copia la sombra a la OAM en el próximo VBLANK */
+#define VID_IRQ_CTRL    (*(volatile uint8_t *)0xD81E) /* W: bit0 IRQ de VBLANK, bit1 IRQ de línea */
+#define VID_IRQ_LINE    (*(volatile uint8_t *)0xD81F) /* W: línea lógica (0..239) de la IRQ de línea */
+#define VID_IRQ_STAT    (*(volatile uint8_t *)0xD820) /* R: pendientes; W: 1 = acuse  */
+#define VID_SPR_COLL    ((volatile uint8_t *)0xD821)  /* R: [0..3] colisión sprite<->sprite */
 #endif
 
 /* ===========================================================================
@@ -111,6 +119,11 @@
 #define VC_STATUS_OVERFLOW    0x40  /* 1 = línea con 12 o más sprites (*)     */
 #define VC_STATUS_SOLID_HIT   0x20  /* 1 = algún sprite tocó tile sólido      */
 #define VC_STATUS_VIDEO_READY 0x10  /* 1 = init de VRAM terminada             */
+#define VC_STATUS_SPR_HIT     0x08  /* 1 = dos sprites se tocaron (frame ant.) */
+
+/* Bits de $D81E (IRQ_CTRL) y $D820 (IRQ_STAT) */
+#define VC_IRQ_VBLANK         0x01
+#define VC_IRQ_LINE           0x02
 
 /* (*) OVERFLOW se recalcula EN CADA LÍNEA y se activa al llegar a 12 aunque no
  * se pierda ninguno. Leído en VBLANK solo informa de la línea 239; para otra
@@ -518,6 +531,16 @@ void     vc_sprite16_set(uint8_t first, uint16_t x, uint8_t y,
 /* --- Colisión --- */
 uint8_t  vc_solid_hit(void);                        /* flag global            */
 
+/* Colisión SPRITE <-> SPRITE por hardware (core con IRQ de vídeo, Fase 23).
+ * Al empezar cada VBLANK el core deja en $D821-$D824 qué sprites tocaron a
+ * otro durante el frame que acaba de dibujarse (un píxel OPACO de los dos en
+ * el mismo punto; los transparentes no cuentan). VC_STATUS_SPR_HIT dice si
+ * hubo alguna. Con tres sprites en el mismo píxel solo se marcan los dos de
+ * menor índice en ese píxel. Uso típico, tras vc_wait_vblank():
+ *     if (vc_spr_hit(JUGADOR)) { ...buscar con quién por cajas... }
+ * Ventaja: el juego solo compara cajas cuando el hardware ya vio un choque. */
+uint8_t  vc_spr_hit(uint8_t n);     /* != 0: el sprite n tocó a otro sprite   */
+
 /* Cajas AABB (núcleo en ensamblador, src/box_overlap.s). */
 typedef struct {
     uint16_t x, y;      /* esquina superior izquierda (X 9 bits, Y 8 bits)   */
@@ -549,6 +572,34 @@ void     vc_load_tiles(uint8_t tile_base, uint8_t count,
 void     vc_load_tiles_bank(uint8_t banco, uint8_t tile_base, uint8_t count,
                             const uint8_t *pat0, const uint8_t *pat1);
 void     vc_blit_screen(const uint8_t *src);        /* copia 40x30 = 1200 B    */
+
+/* ===========================================================================
+ * 9b. IRQ DE VÍDEO (core con IRQ de vídeo, Fase 23; monitor v3.6.0 o posterior)
+ * ===========================================================================
+ * El core puede pedir IRQ al empezar el VBLANK y en una línea elegida. El
+ * monitor v3.6.0 salta por un vector en RAM ($077E); vc_irq_install() pone ahí
+ * un manejador que cuenta frames y vuelve al vector anterior para las IRQ que
+ * no son de vídeo. Al volver al monitor, éste restaura su vector.
+ *
+ *     vc_irq_install();
+ *     for (;;) {
+ *         uint8_t n = vc_wait_frame();   // frames pasados: 1 normalmente
+ *         mover(n);                      // velocidad constante aunque el
+ *         ...                            // bucle tarde más de un frame
+ *     }
+ *
+ * vc_wait_frame() no se pierde un VBLANK aunque el bucle se retrase (cuenta la
+ * IRQ), a diferencia de esperar el bit de STATUS.
+ * La rutina de vc_irq_line() se ejecuta DENTRO de la IRQ: debe ser de
+ * ensamblador y no usar el runtime de C (stack de cc65, ptr1, tmp1...). Llega
+ * al empezar a dibujarse la línea lógica pedida; lo que cambie (scroll,
+ * paleta...) se nota a partir de ahí. Para scroll por línea es mejor la tabla
+ * por línea (vc_line_scroll_*), que no gasta CPU. */
+extern volatile uint8_t vc_frames;  /* +1 en cada VBLANK (con la IRQ instalada) */
+void     vc_irq_install(void);      /* instala el manejador + IRQ de VBLANK, CLI */
+void     vc_irq_remove(void);       /* apaga las IRQ de vídeo y deja el vector  */
+uint8_t  vc_wait_frame(void);       /* espera un VBLANK; devuelve frames pasados */
+void     vc_irq_line(uint8_t linea, void (*rutina)(void)); /* rutina 0 = apagar */
 
 /* ===========================================================================
  * 10. MACROS DE CONVENIENCIA (rápidas, sin llamada)

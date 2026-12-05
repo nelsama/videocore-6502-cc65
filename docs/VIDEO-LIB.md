@@ -3,11 +3,12 @@
 Librería para **C** (cc65) escrita en **ensamblador** para programar juegos
 sobre el Core de Vídeo del computador 6502 (Sipeed Tang Nano 9K / Gowin GW1NR-9).
 Implementa todas las capacidades del core: tiles + tilemap, sprites (OAM), scroll,
-split de raster, modo texto, colisión sprite↔tile y paletas programables.
+split de raster, modo texto, colisión sprite↔tile y sprite↔sprite, paletas
+programables, IRQ de vídeo y el multiplicador/divisor del core.
 
 > **Referencia de hardware:** el comportamiento del core (registros, semántica,
 > paletas, límites) se documenta en el *Manual de Programación del Core de Vídeo*
-> (v3.1, hardware `6502_board_v3`), incluido en este repositorio como
+> (v3.3, hardware `6502_board_v3`), incluido en este repositorio como
 > [`07-MANUAL-PROGRAMACION.md`](07-MANUAL-PROGRAMACION.md). Esta librería lo refleja
 > y encapsula su API; no se necesita conocer el VHDL del core.
 
@@ -16,6 +17,7 @@ split de raster, modo texto, colisión sprite↔tile y paletas programables.
 | Archivo | Rol |
 |---------|-----|
 | `src/video.h` | API pública: registros, constantes y prototipos |
+| `src/mathhw.h` | Multiplicador/divisor por hardware (`hw_mul16`, `hw_div16`...) |
 | `src/vc.inc`, `src/vc_zp.inc` | Registros, constantes y Zero Page comunes (asm) |
 | `src/*.s` | Un módulo en ensamblador por función o grupo que comparte código |
 | `output/vc.lib` | Biblioteca estática reutilizable |
@@ -613,10 +615,30 @@ if (vc_solid_hit()) { /* algún sprite tocó un tile sólido este frame */ }
   mueve rápido (2 px/frame o más), clasifica el choque con la posición del frame
   anterior, no con la actual.
 
+**Colisión sprite↔sprite (hardware):**
+
+El core anota qué sprites tocaron a otro, píxel a píxel (un píxel opaco de cada uno en el
+mismo punto), y lo publica al empezar el VBLANK:
+
+```c
+vc_wait_vblank();
+if (vc_status() & VC_STATUS_SPR_HIT) {      /* algún choque en el frame anterior */
+    if (vc_spr_hit(JUGADOR)) { /* el jugador tocó otro sprite */ }
+}
+```
+
+- `vc_spr_hit(n)` devuelve distinto de 0 si el sprite `n` tocó a otro. La máscara
+  completa está en `VID_SPR_COLL[0..3]` (bit `n & 7` del byte `n >> 3`).
+- Refleja el **frame anterior** y no se borra al leer.
+- Dice *quién* chocó, no *con quién*: para emparejarlos, compara cajas sólo entre los
+  sprites marcados.
+- Con tres sprites en el mismo píxel, sólo se marcan los dos de menor índice.
+- Necesita el core con colisión sprite↔sprite (Fase 23); en uno anterior devuelve 0.
+
 **Colisión sprite↔sprite (software, núcleo en asm):**
 
-El hardware no tiene colisión sprite↔sprite. La biblioteca la resuelve con cajas
-AABB, con el núcleo de comparación en ensamblador (`src/box_*.s`, rápido):
+Para cajas que no coinciden con el dibujo, o para saber con quién chocó cada uno, la
+biblioteca compara cajas AABB, con el núcleo en ensamblador (`src/box_*.s`, rápido):
 
 ```c
 vc_box_t a, b;
@@ -729,6 +751,83 @@ vc_oam_dma(oam);                      /* copia a la sombra + commit (~0,7 ms) */
   siguiente copia, que lo pisa: no mezcles los dos métodos en los mismos sprites.
 - La X de 9 bits va como siempre: bit 8 en `flags` (`VC_SPR_XBIT8`).
 - Necesita el core con OAM sombra: en uno anterior no hace nada.
+
+### IRQ de vídeo
+
+Necesita el core con IRQ de vídeo y el **monitor v3.6.0** o posterior, que salta por un
+vector en RAM (`$077E`).
+
+```c
+#include "video.h"
+
+vc_irq_install();                 /* manejador + IRQ de VBLANK, y CLI */
+for (;;) {
+    uint8_t n = vc_wait_frame();  /* espera un VBLANK; devuelve los frames pasados */
+    mover(n);                     /* velocidad constante aunque el bucle se retrase */
+    dibujar();
+}
+```
+
+| Función | Descripción |
+|---------|-------------|
+| `vc_irq_install()` | Guarda el vector anterior, instala el manejador, activa la IRQ de VBLANK y hace `CLI` |
+| `vc_wait_frame()` | Espera al siguiente VBLANK y devuelve cuántos han pasado desde la llamada anterior (1 si el bucle cabe en un frame) |
+| `vc_frames` | Contador de frames (`volatile uint8_t`), +1 en cada VBLANK |
+| `vc_irq_line(linea, rutina)` | Llama a `rutina` al empezar la línea lógica `linea` (0-239); `rutina = 0` la apaga |
+| `vc_irq_remove()` | Apaga las IRQ de vídeo y restaura el vector anterior |
+
+- A diferencia de `vc_wait_vblank()`, `vc_wait_frame()` **no pierde un VBLANK** si el
+  bucle tarda más de un frame: lo cuenta la IRQ.
+- Las IRQ que no son de vídeo (UART, timer) se pasan al vector anterior.
+- La rutina de `vc_irq_line()` se ejecuta **dentro de la IRQ**: tiene que estar en
+  ensamblador y no usar el runtime de C (pila de cc65, `ptr1`, `tmp1`...). A, X e Y ya
+  están guardados. El cambio que haga (paleta, scroll) se nota desde la mitad de esa
+  línea: pide la línea anterior si tiene que afectar a la línea entera. Para un scroll
+  distinto por línea es mejor la tabla por línea, que no gasta CPU.
+- No hace falta llamar a `vc_irq_remove()` antes de volver al monitor: éste apaga las IRQ
+  de vídeo y restaura su vector.
+
+```asm
+; rutina de línea: cambia el color de fondo a partir de la línea 120
+.export _raya
+_raya:  lda #15
+        sta $D813        ; PAL_PTR = 15 (BG_COLOR)
+        lda #$0F
+        sta $D814        ; azul
+        lda #$00
+        sta $D815        ; escribe la entrada
+        rts
+```
+```c
+extern void raya(void);
+vc_irq_line(119, raya);
+```
+
+### Multiplicador y divisor (`mathhw.h`)
+
+El core trae una unidad de multiplicar y dividir en `$C050`-`$C05F`. Con `mathhw.h`:
+
+```c
+#include "mathhw.h"
+
+uint32_t p = hw_mul16(300, 250);      /* 75000 */
+int32_t  s = hw_muls16(-300, 250);    /* -75000 */
+uint16_t q = hw_div16(1000, 7);       /* 142 */
+uint16_t r = hw_mod16(1000, 7);       /* 6 */
+int16_t  d = hw_divs16(-7, 2);        /* -3, como en C */
+int16_t  m = hw_mods16(-7, 2);        /* -1 */
+```
+
+Cada llamada cuesta unos 60 ciclos; las rutinas de cc65 (`*`, `/` y `%` con
+`unsigned`/`long`) cuestan cientos. Para lo más rápido, sin llamada, las macros:
+
+```c
+MU_CTRL = 0;  MU_A = x;  MU_B = 10;
+cociente = MU_Q;  resto = MU_R;  producto = MU_P;   /* MU_PLO = 16 bits bajos */
+```
+
+- Dividir por 0 da cociente `0xFFFF` y resto = `a`.
+- Una IRQ que use la unidad debe guardar y restaurar `MU_A`, `MU_B` y `MU_CTRL`.
 
 ### Texto
 
@@ -1079,7 +1178,8 @@ texto y colisiones. Úsala como plantilla. El resto de ejemplos
   **su** `VC_SPR_PRIO` frente al fondo.
 - **32 sprites** en OAM, **256 patrones** de sprite, **512** de fondo (dos bancos de 256).
 - La VRAM es **solo de escritura**: mantén tu propia copia del texto/mapa en RAM.
-- Colisión sprite↔sprite: **software** (`vc_box_overlap`/`vc_box_contains`).
+- Colisión sprite↔sprite: máscara de **hardware** (`vc_spr_hit`), sin decir con quién;
+  para emparejar, **software** (`vc_box_overlap`/`vc_box_contains`).
 - Colisión sprite↔tile: flag **global** (`vc_solid_hit`); el software decide quién.
 - **`vc_clear_vram()` borra los patrones de fondo 0-7 y de sprite 0-2** (y recarga la fuente `$20-$7F`). Si el
   juego dibuja tiles propios en ese rango, los pierde; usa `$00-$1F` y `$80-$FF`

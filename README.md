@@ -4,12 +4,13 @@ Librería para **C** (cc65) escrita en **ensamblador** para programar juegos
 sobre el Core de Vídeo de un computador 6502 (Sipeed Tang Nano 9K / Gowin GW1NR-9).
 
 Cubre todas las capacidades del core: **tiles + tilemap, sprites (OAM), scroll,
-split de raster (bandas/HUD), modo texto, colisión sprite↔tile, paletas
-programables** (incluido el color de fondo global) y **setup de VRAM por hardware**.
+split de raster (bandas/HUD), modo texto, colisión sprite↔tile y sprite↔sprite,
+paletas programables** (incluido el color de fondo global), **setup de VRAM por
+hardware**, **IRQ de vídeo** y el **multiplicador/divisor** del core (`mathhw.h`).
 
 > **Referencia de hardware:** el comportamiento del core (registros, semántica,
 paletas, límites) se documenta en el *Manual de Programación del Core de Vídeo*,
-(v3.1, hardware `6502_board_v3`), incluido en este repositorio como
+(v3.3, hardware `6502_board_v3`), incluido en este repositorio como
 [`docs/07-MANUAL-PROGRAMACION.md`](docs/07-MANUAL-PROGRAMACION.md). La librería
 lo refleja y encapsula; no se necesita conocer el VHDL.
 
@@ -19,6 +20,7 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 .
 ├── src/
 │   ├── video.h         # API pública: registros, constantes y prototipos
+│   ├── mathhw.h        # Multiplicador/divisor por hardware (hw_mul16, hw_div16...)
 │   ├── vc.inc          # Registros y constantes comunes (asm)
 │   ├── vc_zp.inc       # Zero Page: temporales del runtime de cc65
 │   └── *.s             # Un módulo en ensamblador por función o grupo
@@ -60,9 +62,15 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   │   ├── main.c
 │   │   ├── startup.s
 │   │   └── makefile
-│   └── raster/         # Prueba de tabla por línea, OAM sombra y 16 sprites/línea
+│   ├── raster/         # Prueba de tabla por línea, OAM sombra y 16 sprites/línea
+│   │   ├── include/romapi.h
+│   │   ├── main.c
+│   │   ├── startup.s
+│   │   └── makefile
+│   └── irqmath/        # Prueba de IRQ de vídeo, colisión sprite↔sprite y mul/div
 │       ├── include/romapi.h
 │       ├── main.c
+│       ├── hook.s
 │       ├── startup.s
 │       └── makefile
 ├── tests/              # Tests unitarios de la biblioteca (sim65)
@@ -144,6 +152,9 @@ Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
 - **`examples/raster/`** — tabla de scroll por línea (onda y parallax de 4 franjas,
   `vc_line_scroll_*`), OAM sombra (16 bolas movidas en `VC_OAM_SHADOW`, sin copia en RAM) y una fila
   de 16 sprites en la misma línea.
+- **`examples/irqmath/`** — prueba por la UART de la IRQ de vídeo (`vc_irq_install`,
+  `vc_wait_frame`, `vc_irq_line`), la colisión sprite↔sprite (`vc_spr_hit`) y el
+  multiplicador/divisor (`mathhw.h`), con la comparación de velocidad frente a cc65.
 
 ## Documentación
 

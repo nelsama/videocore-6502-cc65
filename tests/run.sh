@@ -56,6 +56,7 @@ run "512 tiles / 256 sprites"   tile_bank_test
 run "tabla linea + OAM sombra"  ls_dma_test
 run "sprite_disable apaga todo" disable_test
 run "color de la fuente"        fontcolor_test
+run "IRQ, colision, mul/div"    f23_test
 
 echo "======================================="
 if [ "$fail" = "0" ]; then

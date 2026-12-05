@@ -46,6 +46,28 @@ VID_LS_LO       = VID_BASE + $1B        ;   valor bits 7:0
 VID_LS_HI       = VID_BASE + $1C        ;   bits 2:0 + bit 7 (0 = X, 1 = Y): escribe
 VID_OAM_COMMIT  = VID_BASE + $1D        ; copiar la OAM sombra a la OAM en el proximo VBLANK
 VID_OAM_SHADOW  = $D900                 ; OAM sombra: 160 bytes de lectura y escritura ($D900-$D99F)
+VID_IRQ_CTRL    = VID_BASE + $1E        ; W: bit0 IRQ de VBLANK, bit1 IRQ de linea
+VID_IRQ_LINE    = VID_BASE + $1F        ; W: linea logica de la IRQ de linea
+VID_IRQ_STAT    = VID_BASE + $20        ; R: pendientes (bit0 VBLANK, bit1 linea); W: 1 = acuse
+VID_SPR_COLL    = VID_BASE + $21        ; R: 4 bytes, colision sprite<->sprite del frame anterior
+.ifdef TEST_HOOKS
+IRQ_VEC         = $F07E                 ; en sim65 $077E podria caer en el codigo
+.else
+IRQ_VEC         = $077E                 ; vector de IRQ en RAM (monitor v3.6.0+)
+.endif
+
+; Multiplicador / divisor ($C050-$C05F)
+.ifdef TEST_HOOKS
+MU_BASE         = $F050
+.else
+MU_BASE         = $C050
+.endif
+MU_A            = MU_BASE + $00         ; operando A (16 bits)
+MU_B            = MU_BASE + $02         ; operando B (16 bits)
+MU_P            = MU_BASE + $04         ; producto (32 bits)
+MU_Q            = MU_BASE + $08         ; cociente
+MU_R            = MU_BASE + $0A         ; resto
+MU_CTRL         = MU_BASE + $0C         ; bit0 = con signo
 
 AREA_TILEMAP    = $00
 AREA_ATTR       = $40
@@ -60,6 +82,7 @@ AREA_PAT_SPR1   = $E8
 VC_SPR_XBIT8    = $04
 VC_SPR_DISABLED = 248
 ST_SOLID        = $20
+ST_SPRHIT       = $08
 ST_READY        = $10
 SCREEN_COLS     = 40
 SCREEN_ROWS     = 30

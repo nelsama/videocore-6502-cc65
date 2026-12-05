@@ -47,6 +47,12 @@ del caso que falla).
   el campo `TILE` recibe el valor correcto (dirección `spr*5 + 2`).
 - **`disable_test.s`** — enlaza la función de verdad, no un shim, y registra las escrituras OAM para verificar los 4 campos que
   `vc_sprite_disable()` debe dejar a cero (o a `248` en `Y`).
+- **`f23_test.s`** — IRQ de vídeo, colisión sprite↔sprite y multiplicador/divisor.
+  Con `TEST_HOOKS` los registros pasan a RAM (`$F01E-$F024`, `$F050-$F05C`) y el vector
+  de IRQ a `$F07E`. Simula la IRQ (apila la vuelta y P y salta por el vector) y
+  comprueba el contador de `vc_wait_frame`, la rutina de `vc_irq_line`, el paso de las
+  IRQ ajenas al vector anterior, `vc_irq_remove`, `vc_spr_hit` y lo que `hw_*` escribe en
+  la unidad y devuelve.
 
 ## Añadir un test nuevo
 

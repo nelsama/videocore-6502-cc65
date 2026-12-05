@@ -9,13 +9,16 @@
 > **caja negra** (registros y memoria). No necesitas conocer cómo está hecho por
 > dentro. Los ejemplos están en ensamblador (ca65 / cc65).
 
-**Versión del manual:** 3.2 (2026-12-01). **32 KB de RAM** (`$0000-$7FFF`).
+**Versión del manual:** 3.3 (2026-12-05). **32 KB de RAM** (`$0000-$7FFF`).
+En 3.3: IRQ de vídeo (§11.4), colisión sprite↔sprite por hardware (§10.5) y
+multiplicador/divisor (§2.7).
 En 3.2: 16 sprites por línea (§6.2c), OAM sombra (§6.5) y tabla de scroll por línea (§8.3).
 En 3.0: 12 sprites por línea, transparencia
 entre sprites y comportamiento exacto de `OVERFLOW`; resumen en el Apéndice B.1.
 
 **Hardware de referencia:** `6502_board_v3` (módulo de vídeo cerrado: tiles + sprites
-+ texto + scroll + split de raster + colisión sprite↔tile + setup de VRAM por hardware).
++ texto + scroll + split de raster + colisión sprite↔tile y sprite↔sprite + IRQ de
+vídeo + setup de VRAM por hardware).
 Si recompilas el hardware, anota aquí la versión del manual correspondiente.
 
 ---
@@ -31,8 +34,8 @@ Si recompilas el hardware, anota aquí la versión del manual correspondiente.
 7. [Scroll](#7-scroll)
 8. [Split de raster (bandas / HUD)](#8-split-de-raster-bandas--hud)
 9. [Modo texto](#9-modo-texto)
-10. [Colisión sprite↔tile (sólidos)](#10-colisión-spritetile-sólidos)
-11. [STATUS: VBLANK y sincronización](#11-status-vblank-y-sincronización)
+10. [Colisiones: sprite↔tile y sprite↔sprite](#10-colisiones-spritetile-y-spritesprite)
+11. [STATUS, VBLANK e IRQ de vídeo](#11-status-vblank-e-irq-de-vídeo)
 12. [Recetas completas](#12-recetas-completas)
 13. [Limitaciones y buenas prácticas](#13-limitaciones-y-buenas-prácticas)
 14. [Esqueleto de juego](#14-esqueleto-de-juego)
@@ -46,7 +49,7 @@ Si recompilas el hardware, anota aquí la versión del manual correspondiente.
 El vídeo funciona como un **coprocesador gráfico**. Tú (el programa) **no dibujas
 píxeles**: escribes **memoria de vídeo** (VRAM) y **registros**, y el vídeo se
 encarga de generar la imagen. Para ti es una caja negra: solo importan sus registros
-en `$D800`-`$D81D`, la OAM sombra en `$D900`-`$D99F` y la memoria de vídeo que llenas
+en `$D800`-`$D824`, la OAM sombra en `$D900`-`$D99F` y la memoria de vídeo que llenas
 a través de ellos.
 
 Tres capas, de atrás a delante:
@@ -133,7 +136,7 @@ práctica:
 | `$D800` | `VID_ADDR_LO` | W | Dirección de VRAM, byte bajo (8 bits) |
 | `$D801` | `VID_ADDR_HI` | W | Área + dirección alta (ver §2.2) |
 | `$D802` | `VID_DATA` | W | Dato; **escribirlo dispara la escritura** |
-| `$D803` | `STATUS` | R | VBLANK / OVERFLOW / SOLID_HIT / VIDEO_READY |
+| `$D803` | `STATUS` | R | VBLANK / OVERFLOW / SOLID_HIT / VIDEO_READY / SPR_HIT. Ver §11 |
 | `$D804` | `SCROLL_X_LO` | W | Scroll X (banda media), byte bajo |
 | `$D805` | `SCROLL_X_HI` | W | Scroll X, bits 2:0 |
 | `$D806` | `SCROLL_Y_LO` | W | Scroll Y (banda media), byte bajo |
@@ -156,6 +159,10 @@ práctica:
 | `$D81B` | `LS_LO` | W | Valor de la entrada, bits 7:0 |
 | `$D81C` | `LS_HI` | W | Bits 2:0 = bits 10:8 del valor; bit 7 = tabla (0 X, 1 Y) → **escribe la entrada y `LS_LINE++`** |
 | `$D81D` | `OAM_COMMIT` | W | Cualquier valor: **copia la OAM sombra a la OAM** al empezar el próximo VBLANK. Ver §6.5 |
+| `$D81E` | `IRQ_CTRL` | W | bit 0 = IRQ de VBLANK, bit 1 = IRQ de línea. Ver §11.4 |
+| `$D81F` | `IRQ_LINE` | W | Línea lógica (0-239) de la IRQ de línea; de 240 a 255 no dispara. Ver §11.4 |
+| `$D820` | `IRQ_STAT` | R/W | Pendientes: bit 0 = VBLANK, bit 1 = línea. Escribir 1 en un bit lo borra. Ver §11.4 |
+| `$D821`-`$D824` | `SPR_COLL` | R | Sprites que tocaron a otro en el frame anterior (bit *n* = sprite *n*). Ver §10.5 |
 | `$D900`-`$D99F` | `OAM_SHADOW` | R/W | **OAM sombra**: 160 bytes de lectura y escritura, mismo formato que la OAM (§6.1). Ver §6.5 |
 
 ### 2.2 Encoding de `$D801` (área + dirección alta)
@@ -322,6 +329,50 @@ wait_btn_a:
 > anterior para detectar el flanco.
 
 > El `reset` del sistema está en el pin **4** (`reset_in`), no en estos pulsadores.
+
+### 2.7 Multiplicador y divisor por hardware (`$C050`-`$C05F`)
+
+Unidad aritmética de 16 bits. Multiplica 16 × 16 → 32 bits y divide 16 / 16 con
+cociente y resto, con o sin signo.
+
+| Dir | Nombre | R/W | Descripción |
+|-----|--------|-----|-------------|
+| `$C050/$C051` | `MU_A` lo/hi | R/W | Operando A (multiplicando o dividendo) |
+| `$C052/$C053` | `MU_B` lo/hi | R/W | Operando B (multiplicador o divisor) |
+| `$C054`-`$C057` | `MU_P` | R | Producto A × B, 32 bits (`$C054` = byte bajo) |
+| `$C058/$C059` | `MU_Q` lo/hi | R | Cociente A / B |
+| `$C05A/$C05B` | `MU_R` lo/hi | R | Resto A % B |
+| `$C05C` | `MU_CTRL` | R/W | bit 0 = `SIGNED` (A y B en complemento a 2). Lectura: bit 6 = `DIV0` (B = 0), bit 7 = `BUSY` |
+| `$C05D`-`$C05F` | — | R | Leen 0 |
+
+- **Sin esperas.** El producto está listo en cuanto se escribe el último operando. La
+  división tarda 2,5 ciclos de CPU después de la última escritura, así que la siguiente
+  instrucción `LDA abs` ya la lee terminada: no hace falta mirar `BUSY`.
+- **Con signo** (`SIGNED = 1`) los resultados son los de C: el cociente se trunca hacia 0
+  y el resto lleva el signo de A (`-7 / 2 = -3`, resto `-1`). Los 16 bits bajos del
+  producto son iguales con o sin signo.
+- **Dividir por 0** da cociente `$FFFF` y resto = A, y pone `DIV0`.
+- Cualquier escritura en A, B o `MU_CTRL` recalcula todo. Los operandos se conservan:
+  para multiplicar varios números por el mismo B basta con escribir A.
+- Una **rutina de IRQ** que use la unidad debe guardar A, B y `MU_CTRL` y restaurarlos
+  al salir, o el programa interrumpido leerá un resultado ajeno.
+
+```asm
+; P = 300 * 250 (sin signo)
+    LDA #0    : STA $C05C       ; SIGNED = 0
+    LDA #<300 : STA $C050
+    LDA #>300 : STA $C051
+    LDA #<250 : STA $C052
+    LDA #>250 : STA $C053
+    LDA $C054 : STA prod        ; 75000 = $000124F8
+    LDA $C055 : STA prod+1
+    LDA $C056 : STA prod+2
+    LDA $C057 : STA prod+3
+    LDA $C058                   ; y, de paso, 300/250 = 1 (resto 50 en $C05A)
+```
+
+En C (cc65), la librería `videocore-6502-cc65` trae `mathhw.h`: `hw_mul16`, `hw_muls16`,
+`hw_div16`, `hw_divs16`, `hw_mod16` y `hw_mods16`.
 
 ---
 
@@ -1424,7 +1475,7 @@ tilemap. Para cambiar el color de un texto, escribe el **atributo** de la celda:
 
 ---
 
-## 10. Colisión sprite↔tile (sólidos)
+## 10. Colisiones: sprite↔tile y sprite↔sprite
 
 ### 10.1 Concepto
 
@@ -1561,20 +1612,46 @@ no_hay:
 > mismo VBLANK. Al chocar el sprite puede "pasarse" ~1 px; compénsalo con push-out
 > si lo necesitas.
 
-### 10.5 Colisión sprite↔sprite → SOFTWARE
+### 10.5 Colisión sprite↔sprite (`SPR_HIT`, `$D821`-`$D824`)
 
-**No hay colisión sprite↔sprite en hardware.** Se hace en software comparando las
-cajas (AABB) de los objetos, cuyas posiciones ya tienes en RAM:
+El hardware anota qué sprites se tocan **píxel a píxel**: dos sprites colisionan cuando
+un píxel **opaco** (color ≠ 0) de cada uno cae en el mismo punto de la pantalla.
+
+- `$D821`-`$D824` (`SPR_COLL`) es una máscara de 32 bits: el bit *n* = 1 si el sprite
+  *n* tocó a otro. `$D821` bit 0 = sprite 0, `$D821` bit 7 = sprite 7, `$D822` bit 0 =
+  sprite 8, …, `$D824` bit 7 = sprite 31.
+- `STATUS` (`$D803`) bit 3 = `SPR_HIT`: 1 si la máscara no es 0.
+- Se acumula durante todo el frame visible y se publica **al empezar el VBLANK**. El
+  valor que se lee corresponde al **frame anterior** y se mantiene todo el frame
+  siguiente; leer no lo borra.
+- La máscara dice *quién* chocó, no *con quién*. Si sólo dos sprites están marcados,
+  chocaron entre sí; con más, compara sus cajas en software para emparejarlos.
+- En cada píxel cuentan los **dos sprites opacos de menor índice**: si tres se solapan
+  en el mismo punto, el de mayor índice no se marca por ese píxel.
+- Cuentan los píxeles **dibujados**: sprites fuera de la pantalla o descartados por el
+  límite de 16 por línea no colisionan. El bit `PRIO` y el fondo no influyen: un sprite
+  oculto detrás del fondo sí colisiona.
 
 ```asm
-; ¿colisionan el sprite A (xa,ya) y el B (xb,yb)?  (8x8)
-    LDA xa : SEC : SBC xb
-    ; |dx| < 8 ?  y  |dy| < 8 ?  -> colision
+; ¿el sprite 0 (jugador) tocó algo?
+    LDA $D803
+    AND #$08            ; SPR_HIT
+    BEQ nada
+    LDA $D821
+    AND #$01            ; bit del sprite 0
+    BEQ nada
+    ; ... el jugador chocó con otro sprite ...
+nada:
 ```
+
+En C (cc65): `vc_spr_hit(n)` devuelve distinto de 0 si el sprite *n* tocó a otro.
+
+> Cuando la colisión depende de una caja distinta del dibujo (por ejemplo, una caja más
+> pequeña que el sprite), sigue haciéndola en software comparando las posiciones en RAM.
 
 ---
 
-## 11. STATUS: VBLANK y sincronización
+## 11. STATUS, VBLANK e IRQ de vídeo
 
 `$D803` (lectura):
 
@@ -1584,6 +1661,7 @@ cajas (AABB) de los objetos, cuyas posiciones ya tienes en RAM:
 | 6 | `OVERFLOW` | 1 = la línea llegó a 16 sprites. Se recalcula **en cada línea**; no se limpia al leer |
 | 5 | `SOLID_HIT` | 1 = algún sprite tocó un tile sólido este frame. No se limpia al leer |
 | 4 | `VIDEO_READY` | 1 = inicialización de VRAM terminada (esperar al arrancar) |
+| 3 | `SPR_HIT` | 1 = algún sprite tocó a otro en el frame anterior (§10.5). No se limpia al leer |
 
 > **`OVERFLOW` (detalle):** el hardware dibuja como máximo **16 sprites por línea**; los
 > siguientes **se descartan en esa línea**. El flag se pone a 1 **al llegar a 16**, aunque
@@ -1716,6 +1794,87 @@ Recomendaciones para la función:
 | `$D808` (`MAP_STRIDE`) | — | Reservado; no escribir |
 | `$D816` (`SETUP`) | ⚠️ Mejor en VBLANK | Limpia la VRAM mientras corre; fuera de VBLANK puede rasgar ~1 frame |
 | `$D803` | solo lectura | `VBLANK`/`VIDEO_READY` combinacionales; `SOLID_HIT` del último VBLANK; `OVERFLOW` de la línea (§B.5) |
+
+### 11.4 IRQ de vídeo (`$D81E`-`$D820`)
+
+El vídeo puede interrumpir al CPU (línea `IRQ` del 6502) al empezar el VBLANK o al
+empezar una línea concreta. Sirve para sincronizar el juego sin esperar en bucle y para
+cambiar registros (paleta, scroll) en una línea exacta.
+
+| Dir | Nombre | R/W | Descripción |
+|-----|--------|-----|-------------|
+| `$D81E` | `IRQ_CTRL` | W | bit 0 = IRQ de VBLANK activa, bit 1 = IRQ de línea activa |
+| `$D81F` | `IRQ_LINE` | W | Línea lógica (0-239) de la IRQ de línea. De 240 a 255 no dispara nunca |
+| `$D820` | `IRQ_STAT` | R | Pendientes: bit 0 = VBLANK, bit 1 = línea |
+| `$D820` | `IRQ_STAT` | W | Escribir 1 en un bit lo borra (los bits a 0 no se tocan) |
+
+- **VBLANK** se marca al empezar la línea física 480, en el mismo momento en que
+  `STATUS` bit 7 pasa a 1. **Línea N** se marca al empezar la línea lógica *N* (la
+  física 2*N*), justo cuando se empieza a dibujar.
+- Los bits de `IRQ_STAT` se marcan **siempre**, estén activos o no. `IRQ_CTRL` sólo
+  decide si piden interrupción. Por eso, antes de activar una fuente, borra su bit
+  pendiente o saltará enseguida con un evento viejo.
+- La IRQ es por **nivel**: mientras haya un bit pendiente y activo, la línea `IRQ` sigue
+  baja. La rutina **debe borrarlo** escribiendo en `$D820`, o el CPU volverá a entrar
+  en cuanto ejecute `RTI`.
+- **Latencia:** entre el comienzo de la línea y la primera instrucción de la rutina pasan
+  unos 15-20 ciclos de CPU (terminar la instrucción en curso, entrar en la IRQ y el
+  `JMP` del monitor), más lo que tarde la rutina en guardar registros. Una línea
+  lógica dura 214 ciclos de CPU, así que un cambio de scroll o paleta hecho en la IRQ de
+  la línea *N* aparece a mitad de la línea *N*. Para que afecte a la línea *N* entera, pide
+  la IRQ en la *N - 1*.
+- Tras el reset de la placa, `IRQ_CTRL` = 0, `IRQ_LINE` = `$FF` y no hay nada pendiente.
+
+**El vector.** El 6502 salta a la dirección de `$FFFE`, que está en ROM. El monitor
+(v3.6.0 y posteriores) la reenvía con `JMP ($077E)`: el programa instala su rutina
+escribiendo su dirección en `$077E`/`$077F` con las interrupciones desactivadas. El
+valor por defecto apunta a un `RTI`.
+
+Cuando un programa vuelve al monitor, éste hace `SEI`, restaura el vector, escribe
+`IRQ_CTRL` = 0 y borra los pendientes. Un programa que termina con `RTS` no tiene que
+deshacer nada.
+
+```asm
+IRQ_VEC  = $077E
+IRQ_CTRL = $D81E
+IRQ_STAT = $D820
+
+instalar:
+    SEI
+    LDA #<irq    : STA IRQ_VEC
+    LDA #>irq    : STA IRQ_VEC+1
+    LDA #$03     : STA IRQ_STAT     ; borra lo que estuviera pendiente
+    LDA #$01     : STA IRQ_CTRL     ; IRQ de VBLANK
+    CLI
+    RTS
+
+irq:
+    PHA
+    LDA IRQ_STAT
+    AND #$01
+    BEQ @otra                       ; no es del vídeo: otra fuente (UART, timer...)
+    STA IRQ_STAT                    ; borrar el pendiente
+    INC frames                      ; contador de frames
+@otra:
+    PLA
+    RTI
+```
+
+Para esperar al siguiente frame sin leer `STATUS` en bucle:
+
+```asm
+esperar_frame:
+    LDA frames
+@l: CMP frames
+    BEQ @l
+    RTS
+```
+
+> La rutina ve el **registro P** guardado y vuelve con `RTI`. Si usa X o Y, debe
+> guardarlos también. Si usa la unidad matemática (§2.7), debe guardar sus registros.
+
+En C (cc65), la librería trae `vc_irq_install()`, `vc_wait_frame()`, `vc_irq_line(n, hook)`
+y `vc_irq_remove()`, y el contador `vc_frames`.
 
 ---
 
@@ -2032,10 +2191,15 @@ byte_oam   = sprite*5 + campo            (campo 0..4)
 
 | Dir | R/W | Uso |
 |-----|-----|-----|
-| `$D803` | R | STATUS del vídeo: VBLANK(7), OVERFLOW(6), SOLID_HIT(5), VIDEO_READY(4) |
+| `$D803` | R | STATUS del vídeo: VBLANK(7), OVERFLOW(6), SOLID_HIT(5), VIDEO_READY(4), SPR_HIT(3) |
 | `$D813/$D814/$D815` | W | Paleta (PTR / LO / HI); HI escribe y `PTR++` (satura en 31). Entrada 15 = `BG_COLOR` |
 | `$D816` | W | **Setup de VRAM** (escribir cualquier valor lo dispara) |
 | `$D817` | R | Estado del setup: BUSY(0), VIDEO_READY(4) |
+| `$D81E` | W | IRQ_CTRL: VBLANK(0), LÍNEA(1) |
+| `$D81F` | W | IRQ_LINE: línea lógica de la IRQ de línea |
+| `$D820` | R/W | IRQ_STAT: pendientes; escribir 1 borra |
+| `$D821-$D824` | R | SPR_COLL: máscara de colisión sprite↔sprite |
+| `$C050-$C05C` | R/W | Multiplicador/divisor (§2.7) |
 
 ---
 
@@ -2060,6 +2224,9 @@ del resto del manual pareciera contradecir este apéndice, manda el apéndice.
 | Pulsadores `$C005` | No existían | bit0 = BTN_A, bit1 = BTN_B, **0 = pulsado** | Ver §2.6 |
 | RAM | `$0000-$3FFF` (16 KB); `$4000-$7FFF` sin usar | **`$0000-$7FFF` (32 KB)** lectura/escritura | Ampliar la RAM; ver §B.7 |
 | SPI `$C040-$C047` | IP de Gowin | Módulo propio, **mismo comportamiento** | Nada; detalle en §B.8 |
+| IRQ de vídeo `$D81E-$D820` | No existía | VBLANK y línea, por nivel | Ver §B.9 (manual 3.3) |
+| Colisión sprite↔sprite | No existía | `$D821-$D824` y `STATUS` bit 3 | Ver §B.9 (manual 3.3) |
+| Multiplicador/divisor `$C050-$C05F` | No existía | 16×16 y 16/16, con o sin signo | Ver §B.9 (manual 3.3) |
 
 **No cambian:** direcciones y formato de registros, OAM, patrones, tilemap, atributos,
 paletas, scroll, bandas, `SOLID_HIT`, `SETUP`, fuente y tiempos de vídeo.
@@ -2192,7 +2359,7 @@ Detalles que se suelen pasar por alto:
 
 ### B.5 `STATUS` (`$D803`)
 
-Leer **no limpia nada**. Bits 3:0 = 0.
+Leer **no limpia nada**. Bits 2:0 = 0.
 
 | Bit | Regla exacta |
 |---|---|
@@ -2200,6 +2367,7 @@ Leer **no limpia nada**. Bits 3:0 = 0.
 | 6 `OVERFLOW` | `lleno(v) OR lleno(v-1)`, con `lleno(v)` = 16 sprites o más en esa línea física |
 | 5 `SOLID_HIT` | Se pone a 0 al empezar la línea 480, se recalcula en ~65 píxeles físicos (8 ciclos de CPU) y se mantiene hasta el siguiente `VBLANK` |
 | 4 `VIDEO_READY` | 0 durante init y `SETUP` |
+| 3 `SPR_HIT` | Máscara `SPR_COLL` ≠ 0; cambia al empezar la línea 480 (§B.9) |
 
 **`OVERFLOW` en detalle:**
 
@@ -2258,7 +2426,8 @@ a 2× y **no** la `D`; abajo, 12 sprites en movimiento sin cortes.
 - Para el programa es **un solo bloque de 32 KB**: los mismos ciclos por instrucción en
   toda la zona, sin wait-states ni diferencias por dirección. Se puede ejecutar código en
   cualquier parte.
-- El monitor (v3.0.0 y posteriores) usa `$0200-$07FF` (variables y, en `$0780-$07FF`, su pila): los
+- El monitor (v3.0.0 y posteriores) usa `$0200-$07FF` (variables y, en `$0780-$07FF`, su pila;
+  desde la v3.6.0, `$077E-$077F` es el vector de IRQ, §11.4): los
   programas disponen de `$0800-$7FFF` seguido. Es una convención del monitor, no del
   hardware. Hasta la v2.8.0 la pila estaba en `$3E00-$3FFF`.
 - Al configurar la FPGA (o encender) vale **0**. El botón de reset **no la borra**.
@@ -2284,6 +2453,44 @@ STATUS: `E`(7) = `ROE` o `TOE` | `RRDY`(6) | `TRDY`(5) | `TMT`(4) | `TOE`(3) | `
 - Cola de 1 byte: escribir TX con `TRDY = 0` reemplaza el byte en espera y pone `TOE`.
 - Si llega un byte con `RRDY = 1`, se sobrescribe RX y se pone `ROE`.
 - `ROE` y `TOE` **no se borran hasta el reset**. El SPI **nunca genera IRQ**.
+
+### B.9 IRQ de vídeo, colisión sprite↔sprite y unidad matemática (manual 3.3)
+
+**IRQ (`$D81E`-`$D820`)**
+
+- `pend.0` se pone a 1 en el flanco de subida de `VBLANK` (línea física 480).
+- `pend.1` se pone a 1 al empezar la línea física `v` si `v < 480`, `v` es par y
+  `v / 2 = IRQ_LINE`.
+- Escribir `$D820` hace `pend &= ~dato`. Si en el mismo ciclo se marca un bit y se borra,
+  gana la marca.
+- `IRQ = (pend & IRQ_CTRL & 3) != 0`, por nivel, y se suma (OR) a las demás fuentes de IRQ.
+- Lectura de `$D820`: `pend` en los bits 1:0, bits 7:2 = 0. `$D81E` y `$D81F` no se leen.
+- Reset: `IRQ_CTRL = 0`, `IRQ_LINE = $FF`, `pend = 0`.
+
+**Colisión sprite↔sprite**
+
+```js
+// por cada pixel visible (x 0-319, y 0-239) del frame:
+const op = slots.filter(s => opaco(s, x));   // huecos de la línea, en orden de índice
+if (op.length >= 2) { acc |= 1 << op[0].n; acc |= 1 << op[1].n; }
+// al empezar la línea 480:
+SPR_COLL = acc; SPR_HIT = acc != 0; acc = 0;
+```
+
+`slots` son los hasta 16 sprites aceptados por el evaluador en esa línea (§B.4): un
+sprite descartado por el límite no cuenta. `PRIO` y el fondo no influyen. La máscara y
+`SPR_HIT` se publican en el mismo instante en que sube `VBLANK` y no cambian hasta el
+siguiente.
+
+**Unidad matemática (`$C050`-`$C05F`)**
+
+- El resultado se puede calcular en el momento de leer: ningún programa puede leerlo
+  antes de que esté listo, y `BUSY` puede leerse siempre como 0.
+- `SIGNED = 0`: `P = A * B` (32 bits), `Q = A / B`, `R = A % B`, sin signo.
+- `SIGNED = 1`: A y B con signo; `P` = producto con signo de 32 bits; `Q` y `R` como en C
+  (truncado hacia 0, el resto con el signo de A), en complemento a 2 de 16 bits.
+- `B = 0` (con o sin signo): `Q = $FFFF`, `R = A` sin cambiar el signo, `DIV0 = 1`.
+- `$C05C` se lee como `BUSY<<7 | DIV0<<6 | SIGNED`. Reset: todo a 0.
 
 ---
 
