@@ -10,7 +10,7 @@ solo el registro de cambios.
 
 ## [Sin publicar]
 
-> **Alineado con:** Manual de Programación del Core de Vídeo **v3.3**
+> **Alineado con:** Manual de Programación del Core de Vídeo **v3.4**
 > (hardware de referencia `6502_board_v3`, con **setup de VRAM por hardware**). Ver
 > [`07-MANUAL-PROGRAMACION.md`](07-MANUAL-PROGRAMACION.md). Al recompilar el core,
 > revisa esa versión antes de dar por buena esta de la librería.
@@ -18,6 +18,13 @@ solo el registro de cambios.
 > Última revisión frente al core: `e4c959b` (2026-11-30). Anteriores: `e396a49`, `0ae9253`, `7ac602f`, `f8e2069`, `b2aff50`,
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
 > `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
+
+### Core con fundido por hardware (fpga-6502-16k Fase 24, monitor v3.6.1)
+
+- **Fundido** (`$D825`): `vc_fade(valor)`, `vc_fade_out(frames)`, `vc_fade_in(frames)`,
+  `vc_fade_level`, `VC_FADE_WHITE` y `VC_FADE_MAX`. Módulo `fade.s`.
+- Registro `VID_FADE` en `video.h` y `vc.inc` (también con `TEST_HOOKS`).
+- Nuevo ejemplo `examples/fade` (probado en la placa) y test `f24_test`.
 
 ### Core con IRQ de vídeo, colisión sprite↔sprite y multiplicador/divisor (fpga-6502-16k, monitor v3.6.0)
 

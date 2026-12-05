@@ -74,6 +74,7 @@
 #define VID_IRQ_LINE    (*(volatile uint8_t *)0xF01F)
 #define VID_IRQ_STAT    (*(volatile uint8_t *)0xF020)
 #define VID_SPR_COLL    ((volatile uint8_t *)0xF021)
+#define VID_FADE        (*(volatile uint8_t *)0xF025)
 #else
 #define VID_ADDR_LO   (*(volatile uint8_t *)0xD800)  /* W: dir baja VRAM     */
 #define VID_ADDR_HI   (*(volatile uint8_t *)0xD801)  /* W: área + dir alta   */
@@ -109,6 +110,7 @@
 #define VID_IRQ_LINE    (*(volatile uint8_t *)0xD81F) /* W: línea lógica (0..239) de la IRQ de línea */
 #define VID_IRQ_STAT    (*(volatile uint8_t *)0xD820) /* R: pendientes; W: 1 = acuse  */
 #define VID_SPR_COLL    ((volatile uint8_t *)0xD821)  /* R: [0..3] colisión sprite<->sprite */
+#define VID_FADE        (*(volatile uint8_t *)0xD825) /* W: fundido: nivel 0-15, bit4 a blanco */
 #endif
 
 /* ===========================================================================
@@ -540,6 +542,23 @@ uint8_t  vc_solid_hit(void);                        /* flag global            */
  *     if (vc_spr_hit(JUGADOR)) { ...buscar con quién por cajas... }
  * Ventaja: el juego solo compara cajas cuando el hardware ya vio un choque. */
 uint8_t  vc_spr_hit(uint8_t n);     /* != 0: el sprite n tocó a otro sprite   */
+
+/* --- Fundido por hardware (core con fundido, Fase 24; registro $D825) ---
+ * Oscurece (o aclara) TODA la imagen sin tocar las paletas: cada componente
+ * R, G, B (0-15) sale como c*(15-nivel)/15 a negro, o se acerca a 15 a blanco.
+ * El nivel nuevo se aplica al empezar el VBLANK siguiente.
+ *     vc_fade_out(2);                 // a negro en 15 pasos, 2 frames por paso
+ *     ...cambiar de pantalla...
+ *     vc_fade_in(2);                  // vuelve a la imagen normal
+ *     vc_fade(VC_FADE_WHITE); vc_fade_out(1);   // destello a blanco
+ * vc_fade_out/vc_fade_in esperan el VBLANK leyendo STATUS (bloquean). Para
+ * hacerlo sin parar el juego, llamar a vc_fade(n) una vez por frame. */
+#define VC_FADE_WHITE  0x10         /* bit 4: fundido a blanco                 */
+#define VC_FADE_MAX    15           /* nivel máximo: todo negro (o blanco)     */
+extern uint8_t vc_fade_level;       /* último valor escrito con vc_fade*()     */
+void     vc_fade(uint8_t valor);    /* nivel 0-15 (| VC_FADE_WHITE)            */
+void     vc_fade_out(uint8_t frames); /* nivel -> 15, 'frames' por paso        */
+void     vc_fade_in(uint8_t frames);  /* nivel -> 0                            */
 
 /* Cajas AABB (núcleo en ensamblador, src/box_overlap.s). */
 typedef struct {

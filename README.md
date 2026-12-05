@@ -6,11 +6,12 @@ sobre el Core de Vídeo de un computador 6502 (Sipeed Tang Nano 9K / Gowin GW1NR
 Cubre todas las capacidades del core: **tiles + tilemap, sprites (OAM), scroll,
 split de raster (bandas/HUD), modo texto, colisión sprite↔tile y sprite↔sprite,
 paletas programables** (incluido el color de fondo global), **setup de VRAM por
-hardware**, **IRQ de vídeo** y el **multiplicador/divisor** del core (`mathhw.h`).
+hardware**, **fundido a negro o a blanco**, **IRQ de vídeo** y el
+**multiplicador/divisor** del core (`mathhw.h`).
 
 > **Referencia de hardware:** el comportamiento del core (registros, semántica,
 paletas, límites) se documenta en el *Manual de Programación del Core de Vídeo*,
-(v3.3, hardware `6502_board_v3`), incluido en este repositorio como
+(v3.4, hardware `6502_board_v3`), incluido en este repositorio como
 [`docs/07-MANUAL-PROGRAMACION.md`](docs/07-MANUAL-PROGRAMACION.md). La librería
 lo refleja y encapsula; no se necesita conocer el VHDL.
 
@@ -67,10 +68,15 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   │   ├── main.c
 │   │   ├── startup.s
 │   │   └── makefile
-│   └── irqmath/        # Prueba de IRQ de vídeo, colisión sprite↔sprite y mul/div
+│   ├── irqmath/        # Prueba de IRQ de vídeo, colisión sprite↔sprite y mul/div
+│   │   ├── include/romapi.h
+│   │   ├── main.c
+│   │   ├── hook.s
+│   │   ├── startup.s
+│   │   └── makefile
+│   └── fade/           # Prueba del fundido a negro y a blanco
 │       ├── include/romapi.h
 │       ├── main.c
-│       ├── hook.s
 │       ├── startup.s
 │       └── makefile
 ├── tests/              # Tests unitarios de la biblioteca (sim65)
@@ -155,6 +161,8 @@ Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
 - **`examples/irqmath/`** — prueba por la UART de la IRQ de vídeo (`vc_irq_install`,
   `vc_wait_frame`, `vc_irq_line`), la colisión sprite↔sprite (`vc_spr_hit`) y el
   multiplicador/divisor (`mathhw.h`), con la comparación de velocidad frente a cc65.
+- **`examples/fade/`** — fundido por hardware (`vc_fade`, `vc_fade_out`): la imagen se
+  funde a negro y a blanco en bucle mientras 16 bolas siguen moviéndose.
 
 ## Documentación
 

@@ -9,7 +9,8 @@
 > **caja negra** (registros y memoria). No necesitas conocer cómo está hecho por
 > dentro. Los ejemplos están en ensamblador (ca65 / cc65).
 
-**Versión del manual:** 3.3 (2026-12-05). **32 KB de RAM** (`$0000-$7FFF`).
+**Versión del manual:** 3.4 (2026-12-05). **32 KB de RAM** (`$0000-$7FFF`).
+En 3.4: fundido a negro o a blanco por hardware (§4.6).
 En 3.3: IRQ de vídeo (§11.4), colisión sprite↔sprite por hardware (§10.5) y
 multiplicador/divisor (§2.7).
 En 3.2: 16 sprites por línea (§6.2c), OAM sombra (§6.5) y tabla de scroll por línea (§8.3).
@@ -49,7 +50,7 @@ Si recompilas el hardware, anota aquí la versión del manual correspondiente.
 El vídeo funciona como un **coprocesador gráfico**. Tú (el programa) **no dibujas
 píxeles**: escribes **memoria de vídeo** (VRAM) y **registros**, y el vídeo se
 encarga de generar la imagen. Para ti es una caja negra: solo importan sus registros
-en `$D800`-`$D824`, la OAM sombra en `$D900`-`$D99F` y la memoria de vídeo que llenas
+en `$D800`-`$D825`, la OAM sombra en `$D900`-`$D99F` y la memoria de vídeo que llenas
 a través de ellos.
 
 Tres capas, de atrás a delante:
@@ -163,6 +164,7 @@ práctica:
 | `$D81F` | `IRQ_LINE` | W | Línea lógica (0-239) de la IRQ de línea; de 240 a 255 no dispara. Ver §11.4 |
 | `$D820` | `IRQ_STAT` | R/W | Pendientes: bit 0 = VBLANK, bit 1 = línea. Escribir 1 en un bit lo borra. Ver §11.4 |
 | `$D821`-`$D824` | `SPR_COLL` | R | Sprites que tocaron a otro en el frame anterior (bit *n* = sprite *n*). Ver §10.5 |
+| `$D825` | `FADE` | W | Fundido: bits 3:0 = nivel (0 normal, 15 negro o blanco), bit 4 = a blanco. Ver §4.6 |
 | `$D900`-`$D99F` | `OAM_SHADOW` | R/W | **OAM sombra**: 160 bytes de lectura y escritura, mismo formato que la OAM (§6.1). Ver §6.5 |
 
 ### 2.2 Encoding de `$D801` (área + dirección alta)
@@ -674,6 +676,49 @@ texto simultáneos, uno por paleta:
 
 Combinando ambos: **paleta por celda** (inmediato) + **color de trazo global**
 (cambia con SETUP). Ver `src/asm/demo_fontcolor.asm`.
+
+### 4.6 Fundido a negro o a blanco (`$D825`)
+
+Oscurece o aclara **toda la imagen** (fondo, texto, sprites, márgenes y `BG_COLOR`) sin
+tocar las paletas. Sirve para transiciones entre pantallas, destellos y efectos de
+"apagar la luz".
+
+| Bits de `$D825` | Significado |
+|---|---|
+| 3:0 | Nivel *N*: 0 = imagen normal, 15 = todo negro (o todo blanco) |
+| 4 | 0 = fundido a negro, 1 = fundido a blanco |
+| 7:5 | Sin uso |
+
+Cada componente *c* (R, G y B, 0-15) del color final sale como:
+
+```
+a negro:   c' = round(c * (15 - N) / 15)
+a blanco:  c' = 15 - round((15 - c) * (15 - N) / 15)
+```
+
+- El nivel nuevo se aplica **al empezar el VBLANK siguiente**: un frame nunca se dibuja
+  con dos niveles. Escribirlo varias veces en un frame equivale a la última escritura.
+- Es de solo escritura. Tras el reset de la placa vale 0. El monitor (v3.6.1 y posteriores)
+  también lo pone a 0 al volver de un programa.
+- No cambia nada más: las paletas, `SOLID_HIT`, la colisión entre sprites y los tiempos
+  siguen igual.
+
+```asm
+; fundido a negro en 15 pasos, uno cada 2 frames
+    LDX #0
+@paso:
+    INX
+    STX $D825          ; nivel X (bit 4 = 0: a negro)
+    JSR esperar_frame
+    JSR esperar_frame
+    CPX #15
+    BNE @paso
+```
+
+Para aclarar a blanco, escribe el nivel con el bit 4 a 1 (`$10`-`$1F`). Para volver a la
+imagen normal, baja el nivel hasta 0.
+
+En C (cc65): `vc_fade(n)`, `vc_fade_out(frames)` y `vc_fade_in(frames)`.
 
 ---
 
@@ -2200,6 +2245,7 @@ byte_oam   = sprite*5 + campo            (campo 0..4)
 | `$D820` | R/W | IRQ_STAT: pendientes; escribir 1 borra |
 | `$D821-$D824` | R | SPR_COLL: máscara de colisión sprite↔sprite |
 | `$C050-$C05C` | R/W | Multiplicador/divisor (§2.7) |
+| `$D825` | W | FADE: nivel 0-15 (bits 3:0), a blanco (bit 4) (§4.6) |
 
 ---
 
@@ -2227,6 +2273,7 @@ del resto del manual pareciera contradecir este apéndice, manda el apéndice.
 | IRQ de vídeo `$D81E-$D820` | No existía | VBLANK y línea, por nivel | Ver §B.9 (manual 3.3) |
 | Colisión sprite↔sprite | No existía | `$D821-$D824` y `STATUS` bit 3 | Ver §B.9 (manual 3.3) |
 | Multiplicador/divisor `$C050-$C05F` | No existía | 16×16 y 16/16, con o sin signo | Ver §B.9 (manual 3.3) |
+| Fundido `$D825` | No existía | A negro o a blanco, 16 niveles | Ver §B.10 (manual 3.4) |
 
 **No cambian:** direcciones y formato de registros, OAM, patrones, tilemap, atributos,
 paletas, scroll, bandas, `SOLID_HIT`, `SETUP`, fuente y tiempos de vídeo.
@@ -2427,7 +2474,8 @@ a 2× y **no** la `D`; abajo, 12 sprites en movimiento sin cortes.
   toda la zona, sin wait-states ni diferencias por dirección. Se puede ejecutar código en
   cualquier parte.
 - El monitor (v3.0.0 y posteriores) usa `$0200-$07FF` (variables y, en `$0780-$07FF`, su pila;
-  desde la v3.6.0, `$077E-$077F` es el vector de IRQ, §11.4): los
+  desde la v3.6.0, `$077E-$077F` es el vector de IRQ, §11.4; desde la v3.6.1 también
+  pone el fundido a 0 al volver de un programa): los
   programas disponen de `$0800-$7FFF` seguido. Es una convención del monitor, no del
   hardware. Hasta la v2.8.0 la pila estaba en `$3E00-$3FFF`.
 - Al configurar la FPGA (o encender) vale **0**. El botón de reset **no la borra**.
@@ -2491,6 +2539,22 @@ siguiente.
   (truncado hacia 0, el resto con el signo de A), en complemento a 2 de 16 bits.
 - `B = 0` (con o sin signo): `Q = $FFFF`, `R = A` sin cambiar el signo, `DIV0 = 1`.
 - `$C05C` se lee como `BUSY<<7 | DIV0<<6 | SIGNED`. Reset: todo a 0.
+
+### B.10 Fundido (manual 3.4)
+
+- `$D825` (W): `FADE = dato & $1F`. Reset: 0. No se lee (el bus queda libre).
+- El nivel aplicado se toma de `FADE` **al empezar la línea 480** (el core recalcula una
+  tabla de 16 entradas durante el VBLANK); en las líneas 0-479 se usa el último tomado.
+- Para cada componente *c* de 4 bits del color final (tras el mux de prioridades, incluido
+  el margen), con `k = 15 - (FADE & 15)`:
+
+```js
+const y = x => (x * k * 17 + 136) >> 8;          // = round(x*k/15), exacto en 0..15
+c2 = (FADE & 0x10) ? 15 - y(15 - c) : y(c);
+```
+
+- El color sale 2 píxeles más tarde que antes, junto con las sincronías: la imagen no se
+  mueve. La muestra de audio puede caer en la isla de datos de la línea siguiente (32 µs).
 
 ---
 

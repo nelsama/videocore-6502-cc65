@@ -53,6 +53,9 @@ del caso que falla).
   comprueba el contador de `vc_wait_frame`, la rutina de `vc_irq_line`, el paso de las
   IRQ ajenas al vector anterior, `vc_irq_remove`, `vc_spr_hit` y lo que `hw_*` escribe en
   la unidad y devuelve.
+- **`f24_test.s`** — fundido: lo que `vc_fade` escribe en `$D825` (`$F025` con
+  `TEST_HOOKS`) y en `vc_fade_level`, y que `vc_fade_in`/`vc_fade_out` vuelven sin esperar
+  cuando ya están en su nivel final.
 
 ## Añadir un test nuevo
 

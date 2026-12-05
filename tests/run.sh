@@ -57,6 +57,7 @@ run "tabla linea + OAM sombra"  ls_dma_test
 run "sprite_disable apaga todo" disable_test
 run "color de la fuente"        fontcolor_test
 run "IRQ, colision, mul/div"    f23_test
+run "fundido"                   f24_test
 
 echo "======================================="
 if [ "$fail" = "0" ]; then

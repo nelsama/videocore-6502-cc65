@@ -4,11 +4,11 @@ Librería para **C** (cc65) escrita en **ensamblador** para programar juegos
 sobre el Core de Vídeo del computador 6502 (Sipeed Tang Nano 9K / Gowin GW1NR-9).
 Implementa todas las capacidades del core: tiles + tilemap, sprites (OAM), scroll,
 split de raster, modo texto, colisión sprite↔tile y sprite↔sprite, paletas
-programables, IRQ de vídeo y el multiplicador/divisor del core.
+programables, fundido, IRQ de vídeo y el multiplicador/divisor del core.
 
 > **Referencia de hardware:** el comportamiento del core (registros, semántica,
 > paletas, límites) se documenta en el *Manual de Programación del Core de Vídeo*
-> (v3.3, hardware `6502_board_v3`), incluido en este repositorio como
+> (v3.4, hardware `6502_board_v3`), incluido en este repositorio como
 > [`07-MANUAL-PROGRAMACION.md`](07-MANUAL-PROGRAMACION.md). Esta librería lo refleja
 > y encapsula su API; no se necesita conocer el VHDL del core.
 
@@ -751,6 +751,34 @@ vc_oam_dma(oam);                      /* copia a la sombra + commit (~0,7 ms) */
   siguiente copia, que lo pisa: no mezcles los dos métodos en los mismos sprites.
 - La X de 9 bits va como siempre: bit 8 en `flags` (`VC_SPR_XBIT8`).
 - Necesita el core con OAM sombra: en uno anterior no hace nada.
+
+### Fundido (`$D825`)
+
+El core oscurece o aclara **toda la imagen** sin tocar las paletas, con 16 niveles.
+
+```c
+vc_fade_out(2);                  /* a negro: 15 pasos, 2 frames por paso (bloquea) */
+cambiar_de_pantalla();
+vc_fade_in(2);                   /* vuelve a la imagen normal */
+
+vc_fade(VC_FADE_WHITE);          /* destello: a blanco ... */
+vc_fade_out(1);
+vc_fade_in(1);                   /* ... y vuelta */
+```
+
+| Función | Descripción |
+|---------|-------------|
+| `vc_fade(valor)` | Escribe el registro: nivel 0-15 (0 = normal, `VC_FADE_MAX` = negro o blanco), `\| VC_FADE_WHITE` para ir a blanco |
+| `vc_fade_out(frames)` | Sube el nivel hasta 15, un paso cada `frames` VBLANK (0 = 1). Bloquea |
+| `vc_fade_in(frames)` | Baja el nivel hasta 0 |
+| `vc_fade_level` | Último valor escrito (con el bit de blanco) |
+
+- El nivel nuevo se aplica al empezar el VBLANK siguiente.
+- `vc_fade_out` y `vc_fade_in` esperan el VBLANK leyendo `STATUS`, sin IRQ. Para
+  fundir **sin parar el juego**, llama a `vc_fade(n)` una vez por frame dentro del bucle
+  (como hace `examples/fade`).
+- El monitor v3.6.1 deja el fundido en 0 al volver de un programa.
+- Necesita el core con fundido (Fase 24); en uno anterior no hace nada.
 
 ### IRQ de vídeo
 
