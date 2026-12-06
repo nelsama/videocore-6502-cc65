@@ -6,6 +6,8 @@
 # Uso:
 #   make          - compila la demo
 #   make data     - regenera data.c/data.h (necesita Python y FONT=ruta/font_c64.h)
+#   make cubo     - regenera CUBO.DAT, los fotogramas del cubo con texturas
+#                   (va en la SD junto a AURORA.BIN; ~1 min de Python)
 #   make clean    - limpia generados
 #   make map      - mapa de memoria
 # ============================================================================
@@ -57,10 +59,13 @@ $(PROGRAM): $(OBJECTS) $(LIB)
 data:
 	$(PYTHON) tools/gen.py $(FONT)
 
+cubo:
+	$(PYTHON) tools/gen_cubo.py $(FONT) CUBO.DAT
+
 map:
 	@cat $(MAP_FILE)
 
 clean:
 	rm -rf $(BUILD_DIR) $(OUTPUT_DIR)
 
-.PHONY: all dirs data map clean
+.PHONY: all dirs data cubo map clean

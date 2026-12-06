@@ -295,3 +295,62 @@ coloca:
         .rodata
 bit8:   .byte $01, $02, $04, $08, $10, $20, $40, $80
 paltab: .byte $00, $01, $02, $03, $08, $09, $0A, $0B   ; VC_SPR_PAL(0..7)
+
+; ============================================================================
+; void cubo_blit(const uint8_t *mapa)   (cc65 fastcall: puntero en A/X)
+; Escribe un fotograma del cubo con texturas: 8x8 celdas de (tile, atributo)
+; en el mapa, desde la columna 16 y la fila 12 (direccion $310).
+; ~45 ciclos por celda.
+; ============================================================================
+        .export _cubo_blit
+        .importzp ptr1
+
+VID_ADDR_LO = $D800
+VID_ADDR_HI = $D801
+VID_DATA    = $D802
+CUBO_DIR    = 12 * 64 + 16
+
+        .bss
+fila:   .res 1
+dlo:    .res 1
+dhi:    .res 1
+cols:   .res 1
+
+        .code
+_cubo_blit:
+        sta ptr1
+        stx ptr1+1
+        lda #<CUBO_DIR
+        sta dlo
+        lda #>CUBO_DIR
+        sta dhi
+        lda #8
+        sta fila
+        ldy #0
+@fila:  lda #8
+        sta cols
+        ldx dlo
+@celda: stx VID_ADDR_LO
+        lda dhi                 ; tilemap (area 00)
+        sta VID_ADDR_HI
+        lda (ptr1),y
+        sta VID_DATA
+        iny
+        lda dhi
+        ora #$40                ; atributos (area 01)
+        sta VID_ADDR_HI
+        lda (ptr1),y
+        sta VID_DATA
+        iny
+        inx
+        dec cols
+        bne @celda
+        clc                     ; siguiente fila del mapa: +64
+        lda dlo
+        adc #64
+        sta dlo
+        bcc :+
+        inc dhi
+:       dec fila
+        bne @fila
+        rts

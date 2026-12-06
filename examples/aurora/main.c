@@ -20,6 +20,7 @@ uint8_t  attrbuf[2048];
 uint16_t lsy[240];
 uint16_t wave[512];
 uint16_t st;
+uint8_t  fade_libre;
 
 static uint8_t mframe;
 static uint8_t quit;
@@ -256,6 +257,7 @@ int main(void) {
     vc_clear_vram();
     vc_wait_setup();
     patterns();
+    cubo_load();                    /* CUBO.DAT de la SD, si esta */
     music_init();
     mframe = vc_frames;
 
@@ -269,6 +271,7 @@ int main(void) {
         vc_fade((uint8_t)(VC_FADE_MAX | blanco));
         reset_video();
         st = 0;
+        fade_libre = 0;
         sc->init();
         sync_music();
         vc_wait_frame();
@@ -291,7 +294,7 @@ int main(void) {
                 if (lvl > 15) lvl = 15;
                 blanco = (sc->fx & 2) ? VC_FADE_WHITE : 0;
                 vc_fade((uint8_t)(lvl | blanco));
-            } else if (vc_fade_level) {
+            } else if (vc_fade_level && !fade_libre) {
                 vc_fade(0);
             }
             st += n;

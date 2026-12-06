@@ -36,6 +36,8 @@ extern uint8_t  attrbuf[2048];     /* tras map_upload() sirven de memoria de tra
 extern uint16_t lsy[240];
 extern uint16_t wave[512];          /* onda periodica para cargar por puntero */
 extern uint16_t st;                 /* frames desde el inicio de la escena   */
+extern uint8_t  fade_libre;         /* 1 = la escena controla el fundido     */
+void  cubo_load(void);              /* fx_cube.c: patrones de CUBO.DAT       */
 
 void  sync_music(void);
 void  pal(uint8_t entrada, uint16_t rgb);
