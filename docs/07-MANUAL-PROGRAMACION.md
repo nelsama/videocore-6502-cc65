@@ -445,6 +445,38 @@ ROM API `ps_load` (`$BFA0`, `rom_ps_load` en `romapi.h`), que copian archivos de
 tamaño (o un trozo desde cualquier posición) directamente a la PSRAM, a unos 23 KB/s. Un
 juego puede guardar todos sus niveles en un solo archivo y cargar cada uno al entrar.
 
+**Ejecutar código desde la PSRAM (overlays).** La CPU también ejecuta código desde la
+ventana, así que un programa puede tener partes que no ocupan su RAM: una escena, un
+nivel, un menú. En el linker se declara una zona en `$E000` que sale en un archivo
+aparte, y se ponen ahí los segmentos de esa parte:
+
+```
+MEMORY {
+    ...
+    OVL: start = $E000, size = $1000, type = rw, file = "%O.ovl", fill = yes;
+}
+SEGMENTS {
+    ...
+    OVLCODE: load = OVL, type = ro;   OVLRODATA: load = OVL, type = ro;
+    OVLDATA: load = OVL, type = rw;   OVLBSS:    load = OVL, type = bss;
+}
+```
+
+En C, el archivo de esa parte empieza con `#pragma code-name (push, "OVLCODE")` (y lo
+mismo con `rodata-name`, `data-name` y `bss-name`). El programa copia el `.ovl` de la
+SD a la PSRAM con `rom_ps_load`, pone la ventana en ese banco y llama a sus funciones
+como a cualquier otra: el linker ya conoce sus direcciones. Varias zonas en `$E000`,
+cada una con su archivo, dan varios overlays; se elige cuál con el banco.
+
+- Mientras se ejecuta código de la ventana, **no se puede cambiar de banco**: para leer
+  otros datos de la PSRAM, usar el puerto.
+- El `.ovl` es de **una compilación concreta**: conviene guardar al principio las
+  direcciones de sus funciones y compararlas antes de llamarlas.
+- El código del overlay sí puede llamar al programa y a la librería, que están en la
+  RAM normal; esas funciones ocupan RAM aunque solo las use el overlay.
+- Ejemplo completo: la escena 6 de AURORA (`examples/aurora`: `aurora.cfg`,
+  `fx_twist.c`, `twist.s` y `ovl_load` en `main.c`).
+
 ---
 
 ## 3. Resolución, coordenadas y unidades
