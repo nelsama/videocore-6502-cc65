@@ -15,11 +15,11 @@
 extern uint8_t lowtab[128];
 extern void mux_hook(void);
 
-static uint8_t lowwork[128];
 /* tablas en attrbuf, libre tras map_upload() */
 #define tx_lo (attrbuf)           /* X (8 bits bajos)          */
 #define tx_f  (attrbuf + 256)     /* VC_SPR_XBIT8 si X >= 256  */
 #define ty    (attrbuf + 512)
+#define lowwork (attrbuf + 768)
 
 void swarm_init(void) {
     uint16_t i;
@@ -52,9 +52,9 @@ void swarm_init(void) {
         SPR[k].tile = P_BALL;
         SPR[k].coll = VC_COLL_CENTER;
     }
-    memset(lowwork, 0, sizeof(lowwork));
+    memset(lowwork, 0, 128);
     for (k = 0; k < 32; ++k) lowwork[k * 4 + 1] = VC_SPR_DISABLED;
-    memcpy(lowtab, lowwork, sizeof(lowwork));
+    memcpy(lowtab, lowwork, 128);
     vc_set_raster(111, 127);
     vc_irq_line(116, mux_hook);
 }
@@ -65,7 +65,7 @@ void swarm_frame(void) {
     static vc_sprite_t *s;
 
     /* la mitad de abajo calculada el frame anterior (antes de la linea 116) */
-    memcpy(lowtab, lowwork, sizeof(lowwork));
+    memcpy(lowtab, lowwork, 128);
 
     a1 = (uint8_t)(st << 1);
     b1 = (uint8_t)(st * 3);

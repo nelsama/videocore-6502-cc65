@@ -39,6 +39,10 @@ extern uint16_t st;                 /* frames desde el inicio de la escena   */
 extern uint8_t  fade_libre;         /* 1 = la escena controla el fundido     */
 void  cubo_load(void);              /* fx_cube.c: patrones de CUBO.DAT       */
 
+/* AURORA.OVL en la PSRAM: 4 KB de codigo (ventana $E000) y luego TWIST.DAT */
+#define OVL_DIR   0x080000UL        /* banco 128                             */
+#define OVL_BANCO 128
+
 void  sync_music(void);
 void  pal(uint8_t entrada, uint16_t rgb);
 void  map_clear(void);
@@ -65,6 +69,7 @@ void bars_init(void);     void bars_frame(void);
 void plasma_init(void);   void plasma_frame(void);
 void swarm_init(void);    void swarm_frame(void);
 void cube_init(void);     void cube_frame(void);
+void twist_init(void);    void twist_frame(void);   /* en la PSRAM ($E000) */
 void end_init(void);      void end_frame(void);
 
 /* estrellas (las usan las escenas 1 y 5) */

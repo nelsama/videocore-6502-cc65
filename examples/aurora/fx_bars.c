@@ -15,7 +15,7 @@
 #define BAR_END   184
 #define ROW_VACIA 31          /* fila del mapa sin nada: se ve BG_COLOR */
 
-static uint8_t col[240];
+#define col (attrbuf)          /* libre tras map_upload() */
 static const uint8_t logo_pal[7] = { 0, 1, 2, 4, 5, 6, 7 };
 
 static const char texto[] =

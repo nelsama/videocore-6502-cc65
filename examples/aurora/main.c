@@ -4,8 +4,8 @@
  * Siete escenas encadenadas con musica SID de principio a fin:
  *   0 arranque al estilo C64      4 64 sprites (multiplexado por IRQ de linea)
  *   1 estrellas + logo "6502"     5 cubo 3D (mul/div por hardware, colisiones)
- *   2 barras de color + scroller  6 creditos
- *   3 plasma
+ *   2 barras de color + scroller  6 twister sobre el agua (PSRAM)
+ *   3 plasma                      7 creditos
  * 'q' por la UART sale en cualquier momento. Necesita el core con fundido
  * (Fase 24) y el monitor v3.6.0 o posterior (IRQ por el vector en RAM).
  * ============================================================================ */
@@ -14,6 +14,7 @@
 #include "common.h"
 #include "music.h"
 #include "romapi.h"
+#include "psram.h"
 
 uint8_t  mapbuf[2048];
 uint8_t  attrbuf[2048];
@@ -24,6 +25,24 @@ uint8_t  fade_libre;
 
 static uint8_t mframe;
 static uint8_t quit;
+static uint8_t ovl_ok;              /* 1 = escena 6 cargada en la PSRAM */
+
+/* ---------------------------------------------------------------- overlay */
+/* AURORA.OVL de la SD a la PSRAM con la ROM API ps_load (monitor v3.7.0) y la
+ * ventana $E000 en ese banco. Sin core con bancos, sin ese monitor o sin el
+ * archivo (o si es de otra compilacion), la escena 6 se salta. */
+static ps_load_t ovl_pl = { "AURORA.OVL", 0, 0, OVL_DIR, 0 };
+extern void (*const ovl_firma[2])(void);    /* fx_twist.c, en $E000 */
+
+static void ovl_load(void) {
+    PS_PTR_L = 0x5AA5;
+    if (PS_PTR_L != 0x5AA5 || !rom_has_ps_load() || rom_ps_load(&ovl_pl)) return;
+    PS_WIN = OVL_BANCO;                     /* ventana $E000 */
+    if (ovl_firma[0] == twist_init && ovl_firma[1] == twist_frame) {
+        ovl_ok = 1;
+        rom_uart_puts("Escena 6 (AURORA.OVL) en la PSRAM\r\n");
+    }
+}
 
 /* ---------------------------------------------------------------- musica */
 /* La musica avanza un paso por cada VBLANK que cuenta la IRQ: si una escena
@@ -214,6 +233,7 @@ static const scene_t scenes[] = {
     { plasma_init, plasma_frame, 900, 0 },
     { swarm_init,  swarm_frame,  960, 0 },
     { cube_init,   cube_frame,  1020, 0 },
+    { twist_init,  twist_frame, 1200, 0 },
     { end_init,    end_frame,    960, 0 },
 };
 #define N_SCENES (sizeof(scenes) / sizeof(scenes[0]))
@@ -258,11 +278,13 @@ int main(void) {
     vc_wait_setup();
     patterns();
     cubo_load();                    /* CUBO.DAT de la SD, si esta */
+    ovl_load();                     /* AURORA.OVL a la PSRAM, si esta */
     music_init();
     mframe = vc_frames;
 
     for (i = 0; i < N_SCENES && !quit; ++i) {
         sc = &scenes[i];
+        if (sc->init == twist_init && !ovl_ok) continue;
         rom_uart_puts("- escena ");
         rom_uart_putc((char)('0' + i));
         rom_uart_puts("\r\n");
