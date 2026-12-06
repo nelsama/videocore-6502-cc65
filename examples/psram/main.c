@@ -5,6 +5,8 @@
  *      (escrita por el puerto y leida por la ventana, y al reves)
  *   2) datos: 256 KB escritos y releidos por el puerto, con su velocidad
  *   3) los bancos 0-7 son la RAM normal
+ *   3b) con el monitor v3.7.0: rom_ps_load copia PSRAM.BIN (este programa)
+ *      de la SD a la PSRAM, entero y un trozo, y coincide con la RAM
  *   4) "pelicula": 128 fotogramas de un plasma de texto (150 KB, cinco veces
  *      la RAM del CPU) generados en la PSRAM y reproducidos a 60 fps
  *
@@ -135,6 +137,27 @@ int main(void) {
     if (PS_WIN_BASE[(uint16_t)buf & 0xFFF] != buf[0]) ++err;
     ps_window(8);
     resultado("BANCOS 0-7 = RAM NORMAL", err);
+
+    /* 3b. ROM API ps_load (monitor v3.7.0): este mismo PSRAM.BIN, de la SD a
+     *     la PSRAM, y comparado con lo que hay en $0800 (el codigo no cambia) */
+    if (!rom_has_ps_load()) {
+        rom_uart_puts("3b) el monitor no tiene ps_load (v3.7.0): se salta\r\n");
+    } else {
+        static ps_load_t pl;
+        puts2("3b) rom_ps_load de PSRAM.BIN");
+        pl.name = "PSRAM.BIN"; pl.offset = 0; pl.len = 0; pl.dest = 0x080000UL;
+        err = rom_ps_load(&pl);
+        if (!err) {
+            ps_seek(0x080000UL);
+            for (i = 0; i < 2048; ++i) if (PS_DATA != ((uint8_t *)0x0800)[i]) { ++err; break; }
+            pl.offset = 1000; pl.len = 100; pl.dest = 0x090000UL;   /* un trozo */
+            if (rom_ps_load(&pl) != MFS_OK || pl.len != 100) ++err;
+            ps_seek(0x090000UL);
+            for (i = 0; i < 100; ++i) if (PS_DATA != ((uint8_t *)0x0800)[1000 + i]) { ++err; break; }
+        }
+        rom_uart_puts(", tamano "); dec((uint16_t)pl.size);
+        resultado("ROM API PS_LOAD (SD -> PSRAM)", err);
+    }
 
     /* 4. pelicula */
     rom_uart_puts("4) generando 128 fotogramas (150 KB) en la PSRAM...\r\n");

@@ -440,6 +440,11 @@ unos 200 KB por segundo.
 En C (cc65), la librería trae `psram.h`: `ps_seek`, `ps_read`, `ps_write`, `ps_fill`,
 `ps_to_vram` (de la PSRAM al mapa o los atributos) y `ps_window`.
 
+**Cargar de la SD a la PSRAM:** el monitor v3.7.0 trae el comando `PLOAD archivo dir` y la
+ROM API `ps_load` (`$BFA0`, `rom_ps_load` en `romapi.h`), que copian archivos de cualquier
+tamaño (o un trozo desde cualquier posición) directamente a la PSRAM, a unos 23 KB/s. Un
+juego puede guardar todos sus niveles en un solo archivo y cargar cada uno al entrar.
+
 ---
 
 ## 3. Resolución, coordenadas y unidades
@@ -2542,7 +2547,8 @@ a 2× y **no** la `D`; abajo, 12 sprites en movimiento sin cortes.
   cualquier parte.
 - El monitor (v3.0.0 y posteriores) usa `$0200-$07FF` (variables y, en `$0780-$07FF`, su pila;
   desde la v3.6.0, `$077E-$077F` es el vector de IRQ, §11.4; desde la v3.6.1 también
-  pone el fundido a 0 al volver de un programa): los
+  pone el fundido a 0 al volver de un programa, y desde la v3.7.0 los bancos de PSRAM
+  al banco 8 y el puntero a 0): los
   programas disponen de `$0800-$7FFF` seguido. Es una convención del monitor, no del
   hardware. Hasta la v2.8.0 la pila estaba en `$3E00-$3FFF`.
 - Al configurar la FPGA (o encender) vale **0**. El botón de reset **no la borra**.

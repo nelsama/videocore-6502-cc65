@@ -212,7 +212,7 @@
 /* --- Identificador ROM API --- */
 #define ROMAPI_MAGIC_ADDR       0xBF87
 #define ROMAPI_MAGIC            "ROMAPI"
-#define ROMAPI_VERSION_ADDR     0xBF8D    /* $31 = v3.1 (carpetas), $32 = v3.2 (fat_readdir) */
+#define ROMAPI_VERSION_ADDR     0xBF8D    /* $31 = v3.1 (carpetas), $32 = v3.2 (fat_readdir), $33 = ps_load (monitor v3.7.0) */
 
 /* --- Carpetas (v3.1.0+) --- */
 #define ROMAPI_FAT_CD           0xBF8E
@@ -287,6 +287,30 @@
 #define rom_fat_mkdir(name)     (((uint8_t (*)(const char*))ROMAPI_FAT_MKDIR)(name))
 #define rom_fat_rmdir(name)     (((uint8_t (*)(const char*))ROMAPI_FAT_RMDIR)(name))
 #define rom_fat_cwd()           (((const char* (*)(void))ROMAPI_FAT_CWD)())
+
+/* --- PSRAM (v3.7.0, version de la API $33) ---
+ * Copia un archivo de la carpeta actual (o un trozo) a la PSRAM de 4 MB, sin
+ * el limite de 64 KB de mfs_read. Necesita el core con bancos de PSRAM
+ * (fpga-6502-16k, Fase 25). Unos 23 KB/s: 1 MB tarda ~45 s.
+ *
+ *     ps_load_t p = { "NIVEL1.DAT", 0, 0, 0x100000UL };
+ *     if (rom_ps_load(&p) == MFS_OK) ... p.len = copiados, p.size = tamaño
+ *
+ * offset y len eligen un trozo (len 0 = hasta el final del archivo). Un
+ * offset mas alla del final copia 0 bytes: sirve para saber el tamaño.
+ * Devuelve MFS_OK, MFS_ERR_NOTFOUND o MFS_ERR_DISK. Deja el archivo cerrado
+ * y el puntero de la PSRAM ($C063) detras del ultimo byte copiado. Una IRQ
+ * que use el puerto de la PSRAM durante la carga lo estropea. --- */
+typedef struct {
+    const char *name;           /* nombre 8.3 en la carpeta actual          */
+    uint32_t    offset;         /* primer byte del archivo                  */
+    uint32_t    len;            /* bytes (0 = todo); al volver: copiados    */
+    uint32_t    dest;           /* direccion fisica de la PSRAM (22 bits)   */
+    uint32_t    size;           /* al volver: tamaño del archivo            */
+} ps_load_t;
+#define ROMAPI_PS_LOAD          0xBFA0
+#define rom_has_ps_load()       (*(volatile uint8_t*)ROMAPI_VERSION_ADDR >= 0x33)
+#define rom_ps_load(p)          (((uint8_t (*)(ps_load_t*))ROMAPI_PS_LOAD)(p))
 
 /* --- UART --- */
 #define rom_uart_init()         (((void (*)(void))ROMAPI_UART_INIT)())
