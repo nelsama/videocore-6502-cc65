@@ -9,7 +9,9 @@
 > **caja negra** (registros y memoria). No necesitas conocer cómo está hecho por
 > dentro. Los ejemplos están en ensamblador (ca65 / cc65).
 
-**Versión del manual:** 3.4 (2026-12-05). **32 KB de RAM** (`$0000-$7FFF`).
+**Versión del manual:** 3.5 (2026-12-06). **32 KB de RAM** (`$0000-$7FFF`) y **4 MB
+de PSRAM** por bancos (§2.8).
+En 3.5: bancos de PSRAM, con una ventana de 4 KB en `$E000` y un puerto (§2.8).
 En 3.4: fundido a negro o a blanco por hardware (§4.6).
 En 3.3: IRQ de vídeo (§11.4), colisión sprite↔sprite por hardware (§10.5) y
 multiplicador/divisor (§2.7).
@@ -375,6 +377,68 @@ cociente y resto, con o sin signo.
 
 En C (cc65), la librería `videocore-6502-cc65` trae `mathhw.h`: `hw_mul16`, `hw_muls16`,
 `hw_div16`, `hw_divs16`, `hw_mod16` y `hw_mods16`.
+
+### 2.8 Bancos de PSRAM: 4 MB (`$C060`-`$C06F` y `$E000`-`$EFFF`)
+
+La RAM del CPU de `$0800` a `$7FFF` vive en un chip de PSRAM de **4 MB**. El resto del
+chip se alcanza de dos formas, que se pueden usar a la vez:
+
+- **Ventana:** `$E000-$EFFF` (4 KB) muestra el banco de 4 KB que diga `BK_WIN`
+  (0-1023). Está **siempre activa** y se lee y escribe como RAM normal, sin esperas.
+  Esa zona estaba vacía, así que no le quita memoria a ningún programa.
+- **Puerto:** un puntero de 22 bits (`PS_PTR`) y un registro de datos (`PS_DATA`).
+  Cada lectura o escritura de `PS_DATA` accede al byte del puntero y le suma 1. Sirve
+  para recorrer bloques grandes sin cambiar de banco.
+
+| Dir | Nombre | R/W | Descripción |
+|-----|--------|-----|-------------|
+| `$C060` | `BK_WIN_LO` | R/W | Banco de la ventana, bits 7:0 |
+| `$C061` | `BK_WIN_HI` | R/W | Bits 1:0 = bits 9:8 del banco |
+| `$C062` | — | R | Lee 0 |
+| `$C063`-`$C065` | `PS_PTR` | R/W | Puntero del puerto, 22 bits (`$C065` usa los bits 5:0) |
+| `$C066` | `PS_DATA` | R/W | Byte en `PS_PTR`; después `PS_PTR += 1` (vuelve a 0 tras `$3FFFFF`) |
+| `$C067` | `PS_PEEK` | R/W | Byte en `PS_PTR`, sin mover el puntero |
+| `$C068`-`$C06F` | — | R | Leen 0 |
+
+**Direcciones físicas.** Byte físico = banco × 4096 + (dirección AND `$0FFF`).
+- Los **bancos 0-7** (`$000000-$007FFF`) **son la RAM normal** del CPU: el byte físico
+  `$001234` es el mismo que la dirección `$1234`. Los datos van del **banco 8**
+  (`$008000`) en adelante: quedan 4.064 KB libres.
+- Los físicos `$000000-$0007FF` no los ve el CPU en `$0000-$07FF` (ahí está la RAM
+  interna con la página cero y la pila); solo por la ventana o el puerto.
+- Al **encender** la placa solo los 32 KB de abajo están a cero; el resto tiene basura.
+  El **reset** (S1) pone la ventana en el banco 8 y el puntero a 0, pero no borra nada.
+
+**Velocidad.** Cada acceso es un ciclo de CPU, como la RAM normal. Copiar con el puerto
+cuesta unos 16-20 ciclos por byte (`LDA PS_DATA` / `STA (ptr),Y` / `INY` / `BNE`):
+unos 200 KB por segundo.
+
+**Cuidado con el puerto:**
+- Usar `LDA`/`STA` **absolutos**. Las instrucciones que leen dos veces o hacen una
+  lectura fantasma (`INC PS_DATA`, `STA PS_DATA,X`, `LDA PS_DATA,X` al cruzar página)
+  también cuentan como acceso y mueven el puntero de más.
+- Una **rutina de IRQ** que use el puerto o la ventana debe guardar `PS_PTR` o `BK_WIN`
+  y restaurarlo al salir.
+
+```asm
+; Copiar 256 bytes de la PSRAM ($123400) a buf, por el puerto
+    LDA #$00 : STA $C063
+    LDA #$34 : STA $C064
+    LDA #$12 : STA $C065
+    LDY #0
+@b: LDA $C066                   ; byte y puntero + 1
+    STA buf,Y
+    INY
+    BNE @b
+
+; Lo mismo por la ventana: $123400 = banco $123, desplazamiento $400
+    LDA #$23 : STA $C060
+    LDA #$01 : STA $C061
+    LDA $E400                   ; primer byte
+```
+
+En C (cc65), la librería trae `psram.h`: `ps_seek`, `ps_read`, `ps_write`, `ps_fill`,
+`ps_to_vram` (de la PSRAM al mapa o los atributos) y `ps_window`.
 
 ---
 
@@ -2245,6 +2309,8 @@ byte_oam   = sprite*5 + campo            (campo 0..4)
 | `$D820` | R/W | IRQ_STAT: pendientes; escribir 1 borra |
 | `$D821-$D824` | R | SPR_COLL: máscara de colisión sprite↔sprite |
 | `$C050-$C05C` | R/W | Multiplicador/divisor (§2.7) |
+| `$C060-$C067` | R/W | Bancos de PSRAM: ventana (`$C060/1`), puntero (`$C063-5`), datos (`$C066/7`) (§2.8) |
+| `$E000-$EFFF` | R/W | Ventana de 4 KB a la PSRAM (§2.8) |
 | `$D825` | W | FADE: nivel 0-15 (bits 3:0), a blanco (bit 4) (§4.6) |
 
 ---
@@ -2274,6 +2340,7 @@ del resto del manual pareciera contradecir este apéndice, manda el apéndice.
 | Colisión sprite↔sprite | No existía | `$D821-$D824` y `STATUS` bit 3 | Ver §B.9 (manual 3.3) |
 | Multiplicador/divisor `$C050-$C05F` | No existía | 16×16 y 16/16, con o sin signo | Ver §B.9 (manual 3.3) |
 | Fundido `$D825` | No existía | A negro o a blanco, 16 niveles | Ver §B.10 (manual 3.4) |
+| Bancos de PSRAM `$C060-$C06F`, `$E000-$EFFF` | No existían (`$E000` leía basura) | 4 MB por ventana y puerto | Ver §B.11 (manual 3.5) |
 
 **No cambian:** direcciones y formato de registros, OAM, patrones, tilemap, atributos,
 paletas, scroll, bandas, `SOLID_HIT`, `SETUP`, fuente y tiempos de vídeo.
@@ -2555,6 +2622,21 @@ c2 = (FADE & 0x10) ? 15 - y(15 - c) : y(c);
 
 - El color sale 2 píxeles más tarde que antes, junto con las sincronías: la imagen no se
   mueve. La muestra de audio puede caer en la isla de datos de la línea siguiente (32 µs).
+
+### B.11 Bancos de PSRAM (manual 3.5)
+
+- Memoria física de 4 MB (`mem[0..$3FFFFF]`). Los físicos `$0800-$7FFF` **son** la RAM
+  del CPU en `$0800-$7FFF` (el mismo almacenamiento); los físicos `$0000-$07FF` son
+  aparte (la RAM del CPU en `$0000-$07FF` es otra memoria).
+- Registros: `win` (10 bits, reset 8) y `ptr` (22 bits, reset 0). El reset de la placa
+  no toca `mem`.
+- Lectura/escritura en `$E000-$EFFF` → `mem[win * 4096 + (dir & $FFF)]`.
+- `$C060`: `win[7:0]`. `$C061`: `win[9:8]` (lee `000000` y los 2 bits). `$C063`-`$C065`:
+  `ptr` (en `$C065` solo cuentan los bits 5:0; lee `00` y los 6 bits).
+- `$C066`: accede a `mem[ptr]` y después `ptr = (ptr + 1) & $3FFFFF`, en lectura y en
+  escritura. `$C067`: accede a `mem[ptr]` sin cambiarlo.
+- `$C062` y `$C068-$C06F` leen 0 y no hacen nada al escribirlos.
+- Toda lectura del CPU en `$C066` cuenta, incluidas las lecturas fantasma del 6502.
 
 ---
 

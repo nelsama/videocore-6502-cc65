@@ -70,6 +70,17 @@ MU_Q            = MU_BASE + $08         ; cociente
 MU_R            = MU_BASE + $0A         ; resto
 MU_CTRL         = MU_BASE + $0C         ; bit0 = con signo
 
+; Bancos de PSRAM ($C060-$C06F, Fase 25)
+.ifdef TEST_HOOKS
+PS_BASE         = $F060
+.else
+PS_BASE         = $C060
+.endif
+PS_WIN          = PS_BASE + $00         ; banco de la ventana $E000-$EFFF (10 bits, 4 KB)
+PS_PTR          = PS_BASE + $03         ; puntero del puerto (22 bits)
+PS_DATA         = PS_BASE + $06         ; dato en el puntero, y puntero + 1
+PS_PEEK         = PS_BASE + $07         ; dato en el puntero, sin moverlo
+
 AREA_TILEMAP    = $00
 AREA_ATTR       = $40
 AREA_PAT_BG0    = $80

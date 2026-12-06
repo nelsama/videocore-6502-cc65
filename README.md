@@ -7,11 +7,11 @@ Cubre todas las capacidades del core: **tiles + tilemap, sprites (OAM), scroll,
 split de raster (bandas/HUD), modo texto, colisión sprite↔tile y sprite↔sprite,
 paletas programables** (incluido el color de fondo global), **setup de VRAM por
 hardware**, **fundido a negro o a blanco**, **IRQ de vídeo** y el
-**multiplicador/divisor** del core (`mathhw.h`).
+**multiplicador/divisor** del core (`mathhw.h`) y los **4 MB de PSRAM por bancos** (`psram.h`).
 
 > **Referencia de hardware:** el comportamiento del core (registros, semántica,
 paletas, límites) se documenta en el *Manual de Programación del Core de Vídeo*,
-(v3.4, hardware `6502_board_v3`), incluido en este repositorio como
+(v3.5, hardware `6502_board_v3`), incluido en este repositorio como
 [`docs/07-MANUAL-PROGRAMACION.md`](docs/07-MANUAL-PROGRAMACION.md). La librería
 lo refleja y encapsula; no se necesita conocer el VHDL.
 
@@ -22,6 +22,7 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 ├── src/
 │   ├── video.h         # API pública: registros, constantes y prototipos
 │   ├── mathhw.h        # Multiplicador/divisor por hardware (hw_mul16, hw_div16...)
+│   ├── psram.h         # 4 MB de PSRAM: ventana $E000 y puerto (ps_seek, ps_read...)
 │   ├── vc.inc          # Registros y constantes comunes (asm)
 │   ├── vc_zp.inc       # Zero Page: temporales del runtime de cc65
 │   └── *.s             # Un módulo en ensamblador por función o grupo
@@ -75,6 +76,11 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   │   ├── startup.s
 │   │   └── makefile
 │   ├── fade/           # Prueba del fundido a negro y a blanco
+│   │   ├── include/romapi.h
+│   │   ├── main.c
+│   │   ├── startup.s
+│   │   └── makefile
+│   ├── psram/          # Prueba de los bancos de PSRAM (4 MB)
 │   │   ├── include/romapi.h
 │   │   ├── main.c
 │   │   ├── startup.s
@@ -173,6 +179,9 @@ Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
   README.
 - **`examples/fade/`** — fundido por hardware (`vc_fade`, `vc_fade_out`): la imagen se
   funde a negro y a blanco en bucle mientras 16 bolas siguen moviéndose.
+- **`examples/psram/`** — bancos de PSRAM (`psram.h`): comprueba los 4 MB (firma en los
+  1016 bancos libres, 256 KB de datos con su velocidad) y reproduce a 60 fps una película
+  de 128 fotogramas (150 KB) guardada en la PSRAM.
 
 ## Documentación
 
