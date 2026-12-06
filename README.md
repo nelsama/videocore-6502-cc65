@@ -74,10 +74,15 @@ lo refleja y encapsula; no se necesita conocer el VHDL.
 │   │   ├── hook.s
 │   │   ├── startup.s
 │   │   └── makefile
-│   └── fade/           # Prueba del fundido a negro y a blanco
-│       ├── include/romapi.h
-│       ├── main.c
-│       ├── startup.s
+│   ├── fade/           # Prueba del fundido a negro y a blanco
+│   │   ├── include/romapi.h
+│   │   ├── main.c
+│   │   ├── startup.s
+│   │   └── makefile
+│   └── aurora/         # Demo completa: todo el hardware de vídeo, IRQ, mul/div y SID
+│       ├── main.c, music.c, fx_*.c
+│       ├── stars.s, cube.s, mux.s
+│       ├── data.c       # generado por tools/gen.py
 │       └── makefile
 ├── tests/              # Tests unitarios de la biblioteca (sim65)
 │   ├── run.sh
@@ -161,6 +166,11 @@ Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
 - **`examples/irqmath/`** — prueba por la UART de la IRQ de vídeo (`vc_irq_install`,
   `vc_wait_frame`, `vc_irq_line`), la colisión sprite↔sprite (`vc_spr_hit`) y el
   multiplicador/divisor (`mathhw.h`), con la comparación de velocidad frente a cc65.
+- **`examples/aurora/`** — **demo al estilo de la escena del C64** (unos 110 s, a 60
+  frames por segundo, con música SID): estrellas en parallax con la tabla X por línea,
+  barras de color con la tabla Y, plasma, 64 sprites multiplexados con la IRQ de línea,
+  cubo 3D con el multiplicador/divisor y la colisión por hardware, y fundidos. Ver su
+  README.
 - **`examples/fade/`** — fundido por hardware (`vc_fade`, `vc_fade_out`): la imagen se
   funde a negro y a blanco en bucle mientras 16 bolas siguen moviéndose.
 

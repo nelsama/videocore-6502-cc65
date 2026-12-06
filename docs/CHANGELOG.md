@@ -19,6 +19,13 @@ solo el registro de cambios.
 > `182d505`, `c40db9c`, `9d7b89f`, `cac7049`, `b545716`, `109fc5f`, `ac34350`,
 > `0633341`, `bd5e160`, `57774ed`. Sin cambios de registros ni de firmas de la API.
 
+### Demo AURORA
+
+- Nuevo ejemplo `examples/aurora`: demo de 7 escenas con música SID que usa todo el
+  hardware (tablas de scroll X e Y por línea, bandas, 64 sprites multiplexados con la IRQ
+  de línea y la OAM sombra, multiplicador/divisor, colisión sprite↔sprite, fundido, 8+8
+  paletas). Todas las escenas a 60 frames por segundo, probada en la placa.
+
 ### Core con fundido por hardware (fpga-6502-16k Fase 24, monitor v3.6.1)
 
 - **Fundido** (`$D825`): `vc_fade(valor)`, `vc_fade_out(frames)`, `vc_fade_in(frames)`,
