@@ -34,8 +34,8 @@ demo se la salta.
 | 1 | Campo de unas 400 estrellas en parallax y logo "6502" en relieve, ondulando con los colores del arco iris | **Tabla de scroll X por línea**: cada una de las 240 líneas va a su velocidad (las estrellas son píxeles de tiles, no sprites). Ciclado de 7 paletas |
 | 2 | Tres barras de color que se cruzan por delante y por detrás, el logo ondulando y un scroller de letras en onda | **Tabla de scroll Y por línea**: el mapa tiene una fila por tono y cada línea de pantalla elige cuál mostrar. Sprites al doble (2×). El fondo late con la batería (envolvente del SID) |
 | 3 | Plasma líquido a pantalla completa | 23 colores que giran por las 8 paletas y las **dos tablas por línea a la vez** |
-| 4 | **64 sprites** en dos enjambres (el core tiene 32) | **IRQ de línea**: en la línea 116 reescribe los 32 sprites con el enjambre de abajo; la **OAM sombra** restaura el de arriba en cada VBLANK. **Tres bandas de raster** con la rejilla en direcciones opuestas |
-| 5 | Cubo 3D de 32 puntos girando sobre las estrellas; tras un destello blanco, un **cubo sólido con texturas y luz** que gira y rebota entre estrellas 3D | **Multiplicador/divisor**: 384 operaciones con signo por frame (rotación y perspectiva) y la perspectiva de las estrellas. **Colisión sprite↔sprite**: los puntos que se tocan brillan. El cubo sólido son 8 fotogramas precalculados (344 tiles en los bancos libres de la VRAM, leídos de `CUBO.DAT`), se mueve con el scroll de una banda y tapa a los sprites con la prioridad de celda |
+| 4 | **96 sprites** en dos enjambres de 48 (el core tiene 48; con el de 32 se ven 64) | **IRQ de línea**: en la línea 116 reescribe los 48 sprites con el enjambre de abajo (unas 16 líneas, antes de la 139, donde empieza); la **OAM sombra** restaura el de arriba en cada VBLANK. **Tres bandas de raster** con la rejilla en direcciones opuestas |
+| 5 | Cubo 3D de 32 puntos girando sobre las estrellas; tras un destello blanco, un **cubo sólido con texturas y luz** que gira y rebota entre 48 estrellas 3D (los 48 sprites) | **Multiplicador/divisor**: 384 operaciones con signo por frame (rotación y perspectiva) y la perspectiva de las estrellas. **Colisión sprite↔sprite**: los puntos que se tocan brillan. El cubo sólido son 8 fotogramas precalculados (344 tiles en los bancos libres de la VRAM, leídos de `CUBO.DAT`), se mueve con el scroll de una banda y tapa a los sprites con la prioridad de celda |
 | 6 | **Twister** sobre el agua: una columna de caras naranjas y azules que gira, se retuerce y ondula, y abajo su **reflejo** al revés con ondas. Su código y sus datos se ejecutan **desde la PSRAM** | **Tabla Y por línea**: el mapa tiene 128 rebanadas de la columna y cada línea elige cuál ver; la **tabla X** la mueve. El reflejo lee las mismas líneas al revés y la **IRQ de línea** cambia las 7 paletas y el fondo por tonos de agua en la orilla. Código en la **ventana `$E000`** (bancos de PSRAM, Fase 25), cargado con la ROM API **`ps_load`** |
 | 7 | Créditos que se encienden línea a línea y scroller de saludos | Una paleta por línea; la música baja de volumen y la imagen se funde a negro |
 
@@ -61,7 +61,7 @@ Los 6 LEDs de la placa hacen de vúmetro con `ENV_MAX` (`$D41F`).
 | `fx_*.c` | Las escenas |
 | `stars.s` | Paso de las 240 líneas de estrellas, escrito directamente en la tabla X |
 | `cube.s` | Rotación, perspectiva y colocación de los 32 puntos del cubo |
-| `mux.s` | Rutina de la IRQ de línea que reescribe los 32 sprites |
+| `mux.s` | Rutina de la IRQ de línea que reescribe los 48 sprites |
 | `fx_twist.c`, `twist.s` | Escena 6: van en la PSRAM (segmentos `OVL*`). `twist.s` escribe las dos tablas por línea y tiene la IRQ de la orilla |
 | `aurora.cfg` | Linker: el programa en `$0800` y la zona `OVL` de `$E000` (4 KB), que sale en `output/aurora.bin.ovl` |
 | `data.c` | Tablas generadas por `tools/gen.py`: seno, colores, letras-sprite, logo y canción |

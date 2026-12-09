@@ -26,6 +26,24 @@ solo el registro de cambios.
   de línea y la OAM sombra, multiplicador/divisor, colisión sprite↔sprite, fundido, 8+8
   paletas). Todas las escenas a 60 frames por segundo, probada en la placa.
 
+### Core de 48 sprites (fpga-6502-16k Fase 26, monitor v3.8.0)
+
+Los programas anteriores siguen funcionando igual: los sprites 32-47 arrancan ocultos,
+el SETUP (`vc_clear_vram`) los vuelve a ocultar y la copia de la sombra solo los incluye
+cuando el programa escribe en `$D9A0`-`$D9EF`.
+
+- `VC_NUM_SPRITES` pasa de 32 a **48**. Los sprites 32-47 van a continuación: sombra
+  `$D9A0`-`$D9EF` (`VC_OAM_SHADOW[32..47]`) y direcciones 160-239 del puerto.
+- `vc_clear_oam()` apaga los 48 y `vc_oam_dma()` copia 240 bytes: el array tiene que
+  ser de `VC_NUM_SPRITES` (un `vc_sprite_t oam[32]` escrito a mano se queda corto).
+- `vc_spr_hit(n)` acepta 0-47: los sprites 32-47 están en `$D826`-`$D827`
+  (`VID_SPR_COLL2`), después de `FADE`.
+- Con el core de 32 sprites todo sigue funcionando, pero solo se ven los 0-31.
+- Nuevo ejemplo `examples/sprites48` (comprueba por la UART la compatibilidad y mueve
+  48 bolas). Tests `f23_test` (sprites 33, 40 y 47) y `ls_dma_test` (240 bytes).
+- AURORA: la escena 4 pasa a 96 sprites (dos enjambres de 48, como mucho 12 por
+  línea) y las estrellas 3D de la escena 5 a 48. Mismos fps en la placa.
+
 ### Core con fundido por hardware (fpga-6502-16k Fase 24, monitor v3.6.1)
 
 - **Fundido** (`$D825`): `vc_fade(valor)`, `vc_fade_out(frames)`, `vc_fade_in(frames)`,

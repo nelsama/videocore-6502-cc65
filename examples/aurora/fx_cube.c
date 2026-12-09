@@ -14,7 +14,7 @@
  *   Sus 344 tiles se cargan de CUBO.DAT (SD) en la VRAM al arrancar la demo,
  *   en bancos que no usa nadie mas; animarlo es reescribir 64 celdas. Se
  *   mueve con el scroll de la banda del medio y tapa (PRIO de celda) a un
- *   campo de estrellas 3D hecho con los 32 sprites y el divisor.
+ *   campo de estrellas 3D hecho con los 48 sprites y el divisor.
  *   Si CUBO.DAT no esta, la escena se queda con el cubo de puntos.
  */
 #include <string.h>
@@ -45,8 +45,9 @@ static const char cubo_nombre[] = "CUBO.DAT";
 #define cubo_mapas (attrbuf)     /* libre tras map_upload() */
 
 /* estrellas 3D (fase 2) */
-static int8_t  sx3[32], sy3[32];
-static uint8_t sz3[32];
+#define NSTAR VC_NUM_SPRITES       /* 48 (con el core de 32 se ven 32) */
+static int8_t  sx3[NSTAR], sy3[NSTAR];
+static uint8_t sz3[NSTAR];
 
 static uint8_t leer(void *buf, uint16_t n) {
     return (uint8_t)(rom_mfs_read_via_zp(buf, n) == n);
@@ -142,7 +143,7 @@ void cube_init(void) {
     }
     pal(SPE(7, 1), 0xFF8);
     pal(SPE(7, 3), 0xFFF);
-    for (v = 0; v < 32; ++v) {
+    for (v = 0; v < NSTAR; ++v) {
         SPR[v].tile = P_DOT;
         SPR[v].coll = VC_COLL_CENTER;
         sx3[v] = (int8_t)rnd8();
@@ -168,12 +169,12 @@ static void cubo_montar(void) {
     cubo_blit(cubo_mapas);
 }
 
-/* estrellas 3D con los 32 sprites: x, y en -128..127, z de 255 a 16 */
+/* estrellas 3D con los 48 sprites: x, y en -128..127, z de 255 a 16 */
 static void estrellas3d(void) {
     static uint8_t n, z, f, cls;
     static int16_t X, Y;
     MU_CTRL = 1;
-    for (n = 0; n < 32; ++n) {
+    for (n = 0; n < NSTAR; ++n) {
         z = sz3[n];
         z -= 3;
         if (z < 16) {

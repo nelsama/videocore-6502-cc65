@@ -45,12 +45,13 @@ VID_LS_LINE     = VID_BASE + $1A        ;   linea a escribir (avanza sola)
 VID_LS_LO       = VID_BASE + $1B        ;   valor bits 7:0
 VID_LS_HI       = VID_BASE + $1C        ;   bits 2:0 + bit 7 (0 = X, 1 = Y): escribe
 VID_OAM_COMMIT  = VID_BASE + $1D        ; copiar la OAM sombra a la OAM en el proximo VBLANK
-VID_OAM_SHADOW  = $D900                 ; OAM sombra: 160 bytes de lectura y escritura ($D900-$D99F)
+VID_OAM_SHADOW  = $D900                 ; OAM sombra: 240 bytes de lectura y escritura ($D900-$D9EF)
 VID_IRQ_CTRL    = VID_BASE + $1E        ; W: bit0 IRQ de VBLANK, bit1 IRQ de linea
 VID_IRQ_LINE    = VID_BASE + $1F        ; W: linea logica de la IRQ de linea
 VID_IRQ_STAT    = VID_BASE + $20        ; R: pendientes (bit0 VBLANK, bit1 linea); W: 1 = acuse
-VID_SPR_COLL    = VID_BASE + $21        ; R: 4 bytes, colision sprite<->sprite del frame anterior
+VID_SPR_COLL    = VID_BASE + $21        ; R: 4 bytes, colision sprite<->sprite 0-31 del frame anterior
 VID_FADE        = VID_BASE + $25        ; W: fundido, bits 3:0 nivel, bit 4 a blanco (Fase 24)
+VID_SPR_COLL2   = VID_BASE + $26        ; R: 2 bytes, colision de los sprites 32-47 (Fase 26)
 .ifdef TEST_HOOKS
 IRQ_VEC         = $F07E                 ; en sim65 $077E podria caer en el codigo
 .else

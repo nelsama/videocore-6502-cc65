@@ -174,11 +174,14 @@ Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
   multiplicador/divisor (`mathhw.h`), con la comparación de velocidad frente a cc65.
 - **`examples/aurora/`** — **demo al estilo de la escena del C64** (unos 110 s, a 60
   frames por segundo, con música SID): estrellas en parallax con la tabla X por línea,
-  barras de color con la tabla Y, plasma, 64 sprites multiplexados con la IRQ de línea,
+  barras de color con la tabla Y, plasma, 96 sprites multiplexados con la IRQ de línea,
   cubo 3D con el multiplicador/divisor y la colisión por hardware, y fundidos. Ver su
   README.
 - **`examples/fade/`** — fundido por hardware (`vc_fade`, `vc_fade_out`): la imagen se
   funde a negro y a blanco en bucle mientras 16 bolas siguen moviéndose.
+- **`examples/sprites48/`** — los 48 sprites del core de la Fase 26: comprueba por la
+  UART que los sprites 32-47 no molestan a un programa de 32 (SETUP, copia de la
+  sombra, puerto y colisión en `$D826`-`$D827`) y después mueve 48 bolas.
 - **`examples/psram/`** — bancos de PSRAM (`psram.h`): comprueba los 4 MB (firma en los
   1016 bancos libres, 256 KB de datos con su velocidad) y reproduce a 60 fps una película
   de 128 fotogramas (150 KB) guardada en la PSRAM.

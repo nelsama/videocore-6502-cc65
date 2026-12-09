@@ -107,10 +107,10 @@ _main:
         ESPERA LS_LO, $23, 14
         ESPERA LS_HI, $81, 15
 
-        ; --- caso 16: vc_oam_dma(origen) copia los 160 bytes y escribe COMMIT ---
+        ; --- caso 16: vc_oam_dma(origen) copia los 240 bytes y escribe COMMIT ---
         lda #$55
         sta COMMIT
-        sta SOMBRA+160          ; centinela: no debe tocarse
+        sta SOMBRA+240          ; centinela: no debe tocarse
         lda #<origen
         ldx #>origen
         jsr _vc_oam_dma
@@ -121,9 +121,9 @@ _main:
         lda #16
         rts
 @ok:    iny
-        cpy #160
+        cpy #240
         bne @cmp
-        ESPERA SOMBRA+160, $55, 17
+        ESPERA SOMBRA+240, $55, 17
         lda COMMIT
         cmp #$55                ; COMMIT escrito (con el ultimo byte, $9F^$A5)
         bne @c2
@@ -144,7 +144,7 @@ _main:
         .segment "RODATA"
 tres:   .word $0111, $0222, $0333
 origen:
-        .repeat 160, i
+        .repeat 240, i
         .byte i ^ $A5
         .endrepeat
 larga:

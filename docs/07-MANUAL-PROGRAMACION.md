@@ -9,8 +9,9 @@
 > **caja negra** (registros y memoria). No necesitas conocer cómo está hecho por
 > dentro. Los ejemplos están en ensamblador (ca65 / cc65).
 
-**Versión del manual:** 3.5 (2026-12-06). **32 KB de RAM** (`$0000-$7FFF`) y **4 MB
-de PSRAM** por bancos (§2.8).
+**Versión del manual:** 3.6 (2026-12-08). **32 KB de RAM** (`$0000-$7FFF`), **4 MB
+de PSRAM** por bancos (§2.8) y **48 sprites** (§6.6).
+En 3.6: 48 sprites, compatibles con los programas de 32 (§6.6).
 En 3.5: bancos de PSRAM, con una ventana de 4 KB en `$E000` y un puerto (§2.8).
 En 3.4: fundido a negro o a blanco por hardware (§4.6).
 En 3.3: IRQ de vídeo (§11.4), colisión sprite↔sprite por hardware (§10.5) y
@@ -52,7 +53,7 @@ Si recompilas el hardware, anota aquí la versión del manual correspondiente.
 El vídeo funciona como un **coprocesador gráfico**. Tú (el programa) **no dibujas
 píxeles**: escribes **memoria de vídeo** (VRAM) y **registros**, y el vídeo se
 encarga de generar la imagen. Para ti es una caja negra: solo importan sus registros
-en `$D800`-`$D825`, la OAM sombra en `$D900`-`$D99F` y la memoria de vídeo que llenas
+en `$D800`-`$D827`, la OAM sombra en `$D900`-`$D9EF` y la memoria de vídeo que llenas
 a través de ellos.
 
 Tres capas, de atrás a delante:
@@ -70,8 +71,8 @@ Tres capas, de atrás a delante:
 - **Pantalla visible:** 40×30 tiles = 320×240 píxeles lógicos.
 - **Mapa de fondo:** 64×32 celdas (más grande que la pantalla → scroll).
 - **Tiles:** 256 patrones de 8×8, 2 bpp (4 colores c/u).
-- **Sprite:** 8×8 píxeles, con hasta **128 dibujos (patrones)** distintos, flips, escala
-  2× y prioridad. Se controlan con la **OAM** (32 sprites).
+- **Sprite:** 8×8 píxeles, con hasta **256 dibujos (patrones)** distintos, flips, escala
+  2× y prioridad. Se controlan con la **OAM** (48 sprites).
 - **Color 0 de sprite** = transparente. **Color 0 del fondo** = transparente
   (se ve `BG_COLOR` o un sprite detrás).
 
@@ -165,9 +166,10 @@ práctica:
 | `$D81E` | `IRQ_CTRL` | W | bit 0 = IRQ de VBLANK, bit 1 = IRQ de línea. Ver §11.4 |
 | `$D81F` | `IRQ_LINE` | W | Línea lógica (0-239) de la IRQ de línea; de 240 a 255 no dispara. Ver §11.4 |
 | `$D820` | `IRQ_STAT` | R/W | Pendientes: bit 0 = VBLANK, bit 1 = línea. Escribir 1 en un bit lo borra. Ver §11.4 |
-| `$D821`-`$D824` | `SPR_COLL` | R | Sprites que tocaron a otro en el frame anterior (bit *n* = sprite *n*). Ver §10.5 |
+| `$D821`-`$D824` | `SPR_COLL` | R | Sprites 0-31 que tocaron a otro en el frame anterior (bit *n* = sprite *n*). Ver §10.5 |
 | `$D825` | `FADE` | W | Fundido: bits 3:0 = nivel (0 normal, 15 negro o blanco), bit 4 = a blanco. Ver §4.6 |
-| `$D900`-`$D99F` | `OAM_SHADOW` | R/W | **OAM sombra**: 160 bytes de lectura y escritura, mismo formato que la OAM (§6.1). Ver §6.5 |
+| `$D826`-`$D827` | `SPR_COLL2` | R | Lo mismo para los sprites 32-39 y 40-47. Ver §6.6 y §10.5 |
+| `$D900`-`$D9EF` | `OAM_SHADOW` | R/W | **OAM sombra**: 240 bytes de lectura y escritura, mismo formato que la OAM (§6.1). Ver §6.5 |
 
 ### 2.2 Encoding de `$D801` (área + dirección alta)
 
@@ -237,7 +239,7 @@ bits del `$D801`. Cada una tiene su propio espacio de direcciones (empieza en 0)
 | **Atributos** | `$40` | 2048 | bytes | `fila*64 + col` | paleta (bits 2:0), BANK1 (bit 3), SÓLIDO (bit 4), FLIP_X (bit 5), FLIP_Y (bit 6), PRIO de celda (bit 7) |
 | **Patrones de fondo, banco 0** | `$80`/`$A0` (plano 0/1) | 2048 | **palabras** | `tile*8 + fila` | tiles 0-255, 8×8, 2bpp |
 | **Patrones de fondo, banco 1** | `$90`/`$B0` (plano 0/1) | 2048 | **palabras** | `(tile-256)*8 + fila` | tiles 256-511, 8×8, 2bpp |
-| **OAM** | `$C0` (bit3=0) | 160 | bytes | `sprite*5 + campo` | 32 sprites × 5 campos |
+| **OAM** | `$C0` (bit3=0) | 240 | bytes | `sprite*5 + campo` | 48 sprites × 5 campos (§6.6) |
 | **Patrones de sprite** | `$C8`/`$E8` (plano 0/1) | 2048 | **palabras** | `patron*8 + fila` | 256 patrones de 8×8, 2bpp (§6.0) |
 
 **Aclaraciones:**
@@ -1021,10 +1023,11 @@ Apéndice A.1):
   (toda la pantalla, 0-319). Ver §6.2.
 - Prioridad entre sprites: **menor índice de OAM gana**.
 
-**Dirección del byte en el OAM:** `sprite*5 + offset` (sprite 0..31 → byte 0..159).
+**Dirección del byte en el OAM:** `sprite*5 + offset` (sprite 0..47 → byte 0..239).
 
 > ⚠️ **`Y ≥ 248` solo desactiva el dibujado.** El barrido de colisión (§10) recorre
-> los 32 sprites **sin filtrar por Y**, así que un sprite “aparcado” en `Y = 248`
+> los sprites 0-31 **sin filtrar por Y** (los 32-47 solo con `Y < 240`, §6.6), así que
+> un sprite 0-31 “aparcado” en `Y = 248`
 > **puede activar `SOLID_HIT`** si su `COLL_POINT` cae sobre una celda sólida. Si
 > deshabilitas sprites aparcándolos, pon también su `COLL_POINT` en `$00` sobre una
 > zona no sólida, o asigna a las celdas de destino un atributo sin el bit 4.
@@ -1146,11 +1149,11 @@ registros ni bits nuevos.
 
 El byte de un campo del sprite `SPR` está en `SPR*5 + FIELD`. Para multiplicar por 5
 sin instrucción de multiplicar, mantén una tabla `SPR_BASE` en ROM con
-`[0, 5, 10, 15, ..., 155]` y usa `LDA SPR_BASE,X` (una entrada por sprite).
+`[0, 5, 10, 15, ..., 235]` y usa `LDA SPR_BASE,X` (una entrada por sprite).
 
 ```asm
 ; oam_put: escribe DATA en el campo FIELD del sprite SPR.
-; Entrada: A = DATA, X = SPR (0-31), Y = FIELD (0-4)
+; Entrada: A = DATA, X = SPR (0-47), Y = FIELD (0-4)
 ; Requiere: tabla SPR_BASE con SPR*5 para cada sprite.
 oam_put:
     PHA                    ; guardar DATA
@@ -1169,7 +1172,7 @@ oam_put:
     RTS
 ```
 
-> El OAM tiene 160 bytes (32 sprites × 5). Todos caben en `$D800` con la dirección
+> El OAM tiene 240 bytes (48 sprites × 5). Todos caben en `$D800` con la dirección
 > alta en 0, por eso `$D801` es siempre `$C0`.
 
 ### 6.4 Definir un sprite completo (helper de juego)
@@ -1177,7 +1180,7 @@ oam_put:
 ```asm
 ; sprite_put: escribe los 5 campos del sprite SPR de una vez.
 ; Entrada: XSPR, YSPR, TILE, FLAGS, COLL = valores de los 5 campos
-;          SPR = indice del sprite (0-31)
+;          SPR = indice del sprite (0-47)
 ; Usar dentro del VBLANK.
 sprite_put:
     LDX SPR                ; indice de sprite para oam_put
@@ -1203,11 +1206,11 @@ sprite_put:
 > los datos de sus variables y los pasa uno a uno. El sprite queda **completo**
 > (los 5 campos); los sprites no usados deben llevar **Y ≥ 248** para deshabilitarse.
 
-### 6.5 OAM sombra (`$D900`-`$D99F`) y copia en el VBLANK (`$D81D`)
+### 6.5 OAM sombra (`$D900`-`$D9EF`) y copia en el VBLANK (`$D81D`)
 
 Escribir los 32 sprites por el puerto indirecto cuesta unos 2.000-2.900 ciclos de CPU
 y, para que no se vean sprites a medias, hay que hacerlo dentro del VBLANK. La **OAM
-sombra** es una segunda copia de la OAM (160 bytes, el mismo formato de 5 bytes por
+sombra** es una segunda copia de la OAM (240 bytes, el mismo formato de 5 bytes por
 sprite de §6.1) que se **lee y se escribe como memoria normal**, sin el puerto, en
 cualquier momento del frame: puede ser directamente la tabla de sprites del juego. Escribir `$D81D` pide al hardware que la pase **entera** a la OAM al
 **empezar el próximo VBLANK**:
@@ -1228,9 +1231,10 @@ OAM_COMMIT = $D81D
 - **El cambio es atómico**: el frame en curso se dibuja con la OAM de antes y el
   siguiente con la sombra entera. Nunca se ven sprites a medio mover, aunque la
   sombra se escriba en mitad de la pantalla.
-- **El CPU no se para**. La copia la hace el vídeo en ~6 µs al empezar el VBLANK
-  (línea física 480), antes del barrido de colisión (`SOLID_HIT`).
-- **Se lee como RAM**: leer `$D900`-`$D99F` devuelve lo último escrito, sin esperas.
+- **El CPU no se para**. La copia la hace el vídeo en ~6 µs (~9 µs con los 48
+  sprites, §6.6) al empezar el VBLANK (línea física 480), antes del barrido de
+  colisión (`SOLID_HIT`).
+- **Se lee como RAM**: leer `$D900`-`$D9EF` devuelve lo último escrito, sin esperas.
   Valen las instrucciones de lectura-modificación-escritura (`INC`, `DEC`, `ASL`,
   `ROL`... también indexadas). No hace falta otra copia de las posiciones en RAM.
   Lo que se lee es la sombra, no la OAM que se está dibujando: tras escribir, se lee
@@ -1245,7 +1249,51 @@ OAM_COMMIT = $D81D
 - **Durante el setup (`BUSY`)** la copia no se hace: queda pendiente hasta el primer
   VBLANK con el setup terminado. El reset de la placa cancela una copia pendiente.
 - `$D800`/`$D801` no se tocan. Si el core no tiene OAM sombra, escribir `$D81D` o
-  `$D900`-`$D99F` no hace nada.
+  `$D900`-`$D9EF` no hace nada.
+- **Sprites 32-47:** la copia lleva sus 80 bytes (`$D9A0`-`$D9EF`) solo desde que el
+  programa escribe alguno de ellos; ver §6.6.
+
+### 6.6 48 sprites (manual 3.6)
+
+El OAM tiene **48 sprites**. Los 16 nuevos (32-47) van **a continuación** de los 32 de
+siempre, con el mismo formato de 5 bytes, así que los programas hechos para 32 sprites
+funcionan sin cambios:
+
+| | Sprites 0-31 | Sprites 32-47 |
+|---|---|---|
+| Puerto (`$D800`-`$D802`, área `$C0`) | direcciones 0-159 | direcciones **160-239** |
+| OAM sombra (§6.5) | `$D900`-`$D99F` | **`$D9A0`-`$D9EF`** |
+| Colisión sprite↔sprite (§10.5) | `$D821`-`$D824` | **`$D826`-`$D827`** (`$D825` es `FADE`) |
+| Prioridad | delante | detrás de los 0-31 (menor índice gana, como siempre) |
+
+Los 240 bytes caben en una página: con `X` = `sprite*5 + campo` (0-239) se llega a
+cualquier campo de cualquier sprite con `LDA $D900,X` / `STA $D900,X`.
+
+**Un programa de 32 sprites nunca ve los sprites 32-47:**
+
+- **El reset y el `SETUP` (`$D816`) los ocultan** (`Y = $FF`). A los sprites 0-31 no
+  los tocan, como siempre.
+- **La copia de la sombra (`$D81D`) solo los incluye si el programa escribió algo en
+  `$D9A0`-`$D9EF`** desde el último reset o `SETUP`. Mientras tanto copia 160 bytes,
+  como antes, y los sprites 32-47 siguen ocultos aunque la sombra tenga datos viejos.
+  Con los 240 bytes la copia tarda ~9 µs.
+- **Ocultos (`Y ≥ 240`) no dan `SOLID_HIT`** (§10). Los 0-31 siguen contando aunque
+  estén aparcados en `Y = 248`, como siempre.
+- **El monitor v3.8.0 los oculta** al arrancar y al volver de un programa (en la OAM y
+  en la sombra), así un programa de 32 sprites que se ejecute después de uno de 48 no
+  los hereda.
+
+Para usarlos basta con escribirlos como los otros. En C, `VC_NUM_SPRITES` vale 48 y
+`vc_spr_hit(n)` acepta 0-47. **Rellena la sombra de los 48 antes del primer commit**
+(`Y ≥ 248` en los que no uses).
+
+> **¿Qué core hay?** Escribe un valor en `$D9A0` y léelo: con el core de 48 sprites se
+> lee lo escrito; con el de 32, esa dirección no existe (el bus queda libre). Con el core
+> de 32, escribir en `$D9A0`-`$D9EF` o en las direcciones 160-239 del puerto no hace
+> nada: el programa funciona, pero solo se ven los sprites 0-31.
+
+El límite de **16 sprites por línea** (§6.2c) y `OVERFLOW` no cambian: con 48 sprites
+es más fácil llegar a él (por ejemplo, 3 filas de 16 a la misma altura).
 
 ---
 
@@ -1635,8 +1683,9 @@ tilemap. Para cambiar el color de un texto, escribe el **atributo** de la celda:
   en RAM del OAM, **escríbelo en el mismo VBLANK**.
 - **Leer `$D803` no limpia `SOLID_HIT`**; el bit refleja el frame en curso hasta el
   siguiente VBLANK.
-- **No hay filtro por `Y`:** el barrido recorre los **32 sprites**, incluidos los que
-  están en `Y ≥ 248` (que sí están deshabilitados para *dibujar*, ver §6.1).
+- **No hay filtro por `Y` en los sprites 0-31:** el barrido los recorre todos,
+  incluidos los que están en `Y ≥ 248` (que sí están deshabilitados para *dibujar*, ver
+  §6.1). Los sprites 32-47 solo cuentan si están en pantalla (`Y < 240`, §6.6).
 - **El scroll SÍ se aplica** (desde v2.9): el barrido suma `scroll_x`/`scroll_y` a la
   posición del sprite antes de calcular la celda, exactamente igual que el dibujado.
   El punto de colisión cae sobre la **misma celda que se ve en pantalla**.
@@ -1649,7 +1698,7 @@ tilemap. Para cambiar el color de un texto, escribe el **atributo** de la celda:
 > colisión corre en el VBLANK, **un único instante**, y usa el valor que quedó tras
 > dibujar la **última banda** de la pantalla (la INFERIOR si hay split).
 >
-> Como los 32 sprites pueden estar repartidos entre las tres bandas, y cada banda
+> Como los sprites pueden estar repartidos entre las tres bandas, y cada banda
 > tiene su propio scroll, **no hay un único scroll correcto para todos**. Resultado:
 > con split activo, solo los sprites de la última banda colisionan bien; los de las
 > demás lo hacen contra la celda que les correspondería con el scroll de esa última
@@ -1758,7 +1807,7 @@ no_hay:
 > mismo VBLANK. Al chocar el sprite puede "pasarse" ~1 px; compénsalo con push-out
 > si lo necesitas.
 
-### 10.5 Colisión sprite↔sprite (`SPR_HIT`, `$D821`-`$D824`)
+### 10.5 Colisión sprite↔sprite (`SPR_HIT`, `$D821`-`$D824` y `$D826`-`$D827`)
 
 El hardware anota qué sprites se tocan **píxel a píxel**: dos sprites colisionan cuando
 un píxel **opaco** (color ≠ 0) de cada uno cae en el mismo punto de la pantalla.
@@ -1766,6 +1815,8 @@ un píxel **opaco** (color ≠ 0) de cada uno cae en el mismo punto de la pantal
 - `$D821`-`$D824` (`SPR_COLL`) es una máscara de 32 bits: el bit *n* = 1 si el sprite
   *n* tocó a otro. `$D821` bit 0 = sprite 0, `$D821` bit 7 = sprite 7, `$D822` bit 0 =
   sprite 8, …, `$D824` bit 7 = sprite 31.
+- Los sprites 32-47 (§6.6) siguen en `$D826` (bit 0 = sprite 32 … bit 7 = sprite 39) y
+  `$D827` (sprites 40-47). `$D825` es `FADE`: no forma parte de la máscara.
 - `STATUS` (`$D803`) bit 3 = `SPR_HIT`: 1 si la máscara no es 0.
 - Se acumula durante todo el frame visible y se publica **al empezar el VBLANK**. El
   valor que se lee corresponde al **frame anterior** y se mantiene todo el frame
@@ -1790,7 +1841,7 @@ un píxel **opaco** (color ≠ 0) de cada uno cae en el mismo punto de la pantal
 nada:
 ```
 
-En C (cc65): `vc_spr_hit(n)` devuelve distinto de 0 si el sprite *n* tocó a otro.
+En C (cc65): `vc_spr_hit(n)` devuelve distinto de 0 si el sprite *n* (0-47) tocó a otro.
 
 > Cuando la colisión depende de una caja distinta del dibujo (por ejemplo, una caja más
 > pequeña que el sprite), sigue haciéndola en software comparando las posiciones en RAM.
@@ -2344,7 +2395,9 @@ byte_oam   = sprite*5 + campo            (campo 0..4)
 | `$D81E` | W | IRQ_CTRL: VBLANK(0), LÍNEA(1) |
 | `$D81F` | W | IRQ_LINE: línea lógica de la IRQ de línea |
 | `$D820` | R/W | IRQ_STAT: pendientes; escribir 1 borra |
-| `$D821-$D824` | R | SPR_COLL: máscara de colisión sprite↔sprite |
+| `$D821-$D824` | R | SPR_COLL: máscara de colisión sprite↔sprite (sprites 0-31) |
+| `$D826-$D827` | R | SPR_COLL2: lo mismo, sprites 32-47 (§6.6) |
+| `$D900-$D9EF` | R/W | OAM sombra, 48 sprites × 5 bytes (§6.5, §6.6) |
 | `$C050-$C05C` | R/W | Multiplicador/divisor (§2.7) |
 | `$C060-$C067` | R/W | Bancos de PSRAM: ventana (`$C060/1`), puntero (`$C063-5`), datos (`$C066/7`) (§2.8) |
 | `$E000-$EFFF` | R/W | Ventana de 4 KB a la PSRAM (§2.8) |
@@ -2378,6 +2431,7 @@ del resto del manual pareciera contradecir este apéndice, manda el apéndice.
 | Multiplicador/divisor `$C050-$C05F` | No existía | 16×16 y 16/16, con o sin signo | Ver §B.9 (manual 3.3) |
 | Fundido `$D825` | No existía | A negro o a blanco, 16 niveles | Ver §B.10 (manual 3.4) |
 | Bancos de PSRAM `$C060-$C06F`, `$E000-$EFFF` | No existían (`$E000` leía basura) | 4 MB por ventana y puerto | Ver §B.11 (manual 3.5) |
+| Sprites | 32 | **48** (los 32-47 en `$D9A0-$D9EF`, puerto 160-239, colisión `$D826-$D827`) | Ver §B.12 (manual 3.6) |
 
 **No cambian:** direcciones y formato de registros, OAM, patrones, tilemap, atributos,
 paletas, scroll, bandas, `SOLID_HIT`, `SETUP`, fuente y tiempos de vídeo.
@@ -2403,7 +2457,8 @@ para el programa: no hay nada que emular.
 
 - **Dirección de VRAM** = `($D801 & 7) << 8 | $D800`. No se auto-incrementa.
 - **OAM:** solo cuentan los 8 bits bajos de la dirección (`$C0`-`$C7` equivalen).
-  Direcciones **≥ 160: se ignoran**. El CPU no puede leer el OAM ni la VRAM.
+  Direcciones **≥ 240: se ignoran** (≥ 160 con el core de 32 sprites). El CPU no puede
+  leer el OAM ni la VRAM.
 - **OAM, bits ignorados:** `TILE` bits 7:6, `FLAGS` bit 3, `COLL_POINT` bits 7:6.
 - **Patrones** (fondo 2048 palabras, sprite 512): escribir el plano 0 solo guarda el byte
   en un registro temporal; escribir el plano 1 graba la **palabra completa** en la
@@ -2420,7 +2475,8 @@ para el programa: no hay nada que emular.
 | Resto de patrones de fondo (y todo el banco 1) | 0 | **se conservan** | **se conservan** |
 | Patrones de sprite 0-2 | arte de demo | arte de demo | **0** |
 | Patrones de sprite 3-255 | 0 | **se conservan** | **se conservan** |
-| OAM | 0 (32 sprites en 0,0) | **se conserva** | **se conserva** |
+| OAM, sprites 0-31 | 0 (32 sprites en 0,0) | **se conserva** | **se conserva** |
+| OAM, sprites 32-47 | `Y = $FF` (ocultos) | `Y = $FF` | `Y = $FF` |
 | Paletas y `FONT_COLOR` | por defecto | **se conservan** | **se conservan** |
 | Scroll y bandas | 0 / `$FF` | 0 / `$FF` | se conservan |
 
@@ -2433,13 +2489,14 @@ RGB444. Con `PAL_PTR`: `bgp[i]` es la entrada `i` (i < 16) o `16 + i` (i ≥ 16)
 `spp[i]` es la `16 + i` (i < 16) o `32 + i` (i ≥ 16). `BG_COLOR = bgp[15]`.
 `LSX[0..255]`, `LSY[0..255]` = tablas de scroll por línea y `LS_CTRL` = `$D819` (§8.3).
 La OAM sombra (§6.5) no cambia el modelo: al empezar el VBLANK (`v = 480`, antes del
-barrido de colisión) deja la OAM igual que 160 escrituras del CPU.
+barrido de colisión) deja la OAM igual que 160 escrituras del CPU (240 si el programa
+escribió en `$D9A0-$D9EF`, §B.12).
 
 ```js
 // Evaluador: se ejecuta al empezar cada linea FISICA. y = linea logica 0..239.
 function slots(y) {
   const r = [];
-  for (let n = 0; n < 32 && r.length < 16; n++) {      // orden de OAM; los demas se pierden
+  for (let n = 0; n < 48 && r.length < 16; n++) {      // orden de OAM; los demas se pierden
     const o = oam.subarray(n*5, n*5+5), f = o[3], big = f >> 4 & 1;
     const dy = y - o[1];                               // sin envoltura vertical
     if (dy < 0 || dy >= (big ? 16 : 8)) continue;      // X NO influye: fuera de pantalla tambien cuenta
@@ -2503,8 +2560,10 @@ Detalles que se suelen pasar por alto:
 - **Bandas:** la transición ocurre al acabar la **primera** línea física de la línea
   lógica `R`; la segunda línea física de `R` ya usa la banda nueva.
 - **Cuándo se leen los datos:** posición, flags, fila y máscara de opacidad del sprite,
-  en los primeros 34 píxeles físicos de cada línea. Los **colores** del patrón y las
-  paletas, al dibujar. Para emular a nivel de línea basta con leerlo todo al empezarla.
+  al final de la línea física **anterior** (píxeles físicos 685-732, en el margen
+  derecho; hasta el manual 3.5, en los primeros 34 píxeles de la propia línea). Los
+  **colores** del patrón y las paletas, al dibujar. Para emular a nivel de línea basta
+  con leerlo todo al empezarla.
 - **Scroll:** el de la primera banda se captura al final del frame; el de las otras, en
   su transición.
 
@@ -2515,17 +2574,18 @@ Leer **no limpia nada**. Bits 2:0 = 0.
 | Bit | Regla exacta |
 |---|---|
 | 7 `VBLANK` | 1 en las líneas físicas 480-524 |
-| 6 `OVERFLOW` | `lleno(v) OR lleno(v-1)`, con `lleno(v)` = 16 sprites o más en esa línea física |
-| 5 `SOLID_HIT` | Se pone a 0 al empezar la línea 480, se recalcula en ~65 píxeles físicos (8 ciclos de CPU) y se mantiene hasta el siguiente `VBLANK` |
+| 6 `OVERFLOW` | `lleno(v)` a mitad de la línea física `v`, con `lleno(v)` = 16 sprites o más en esa línea; en el margen derecho se suma `lleno(v+1)` |
+| 5 `SOLID_HIT` | Se pone a 0 al empezar la línea 480, se recalcula en ~97 píxeles físicos como mucho (12 ciclos de CPU; ~65 con el core de 32 sprites) y se mantiene hasta el siguiente `VBLANK` |
 | 4 `VIDEO_READY` | 0 durante init y `SETUP` |
 | 3 `SPR_HIT` | Máscara `SPR_COLL` ≠ 0; cambia al empezar la línea 480 (§B.9) |
 
 **`OVERFLOW` en detalle:**
 
-- Se activa con **12 exactos**, aunque no se pierda ninguno.
-- `lleno(v)` aparece dentro de los primeros 34 píxeles físicos de la línea, cuando el
-  evaluador encuentra el sprite número 12.
-- `lleno(v-1)` es el arrastre: el bit sigue a 1 durante toda la línea física siguiente.
+- Se activa con **16 exactos**, aunque no se pierda ninguno.
+- El evaluador llena el line buffer de la línea `v` al final de la línea física `v-1`
+  (píxeles 685-732). Al empezar la línea `v` el bit pasa a `lleno(v)`, y en el margen
+  derecho de `v` se pone también a 1 si la línea `v+1` llega a 16 (manual 3.6; hasta
+  el 3.5 era `lleno(v) OR lleno(v-1)`, con el arrastre a la línea siguiente).
 - El evaluador **no se detiene en `VBLANK`**: en las líneas 480-524 repite `y = 239`. Por
   tanto, leído en `VBLANK` indica **solo** si la línea 239 está llena (con el OAM de ese
   momento), no si hubo exceso en el frame.
@@ -2535,8 +2595,9 @@ Leer **no limpia nada**. Bits 2:0 = 0.
 ```js
 let hit = 0;
 const [scx, scy] = [TOP, MID, BOT][band];              // ultima banda alcanzada
-for (let n = 0; n < 32; n++) {                         // los 32, sin filtrar por Y
+for (let n = 0; n < 48; n++) {                         // 0-31 sin filtrar por Y
   const o = oam.subarray(n*5, n*5+5), X = o[0] | (o[3] & 4) << 6;
+  if (n >= 32 && o[1] >= 240) continue;                // 32-47 solo en pantalla
   let dx = o[4] & 7, dy = o[4] >> 3 & 7;
   if (o[3] & 0x10) { dx = dx == 7 ? 15 : dx*2; dy = dy == 7 ? 15 : dy*2; }
   const px = (((X + dx) & 511) + scx) & 2047;
@@ -2558,7 +2619,7 @@ Salvo que se diga otra cosa: sprites 1× opacos, `PRIO=0`, y los no usados en `Y
 | 5 | Sprite 0 opaco `PRIO=1` sobre sprite 1 opaco `PRIO=0`, con fondo opaco | Se ve el **fondo** |
 | 6 | Igual que 5, con fondo color 0 | Se ve el **sprite 0** |
 | 7 | 15 sprites en una línea | `OVERFLOW` = 0 |
-| 8 | 16 sprites en una línea | `OVERFLOW` = 1 en esa línea y en la física siguiente; se dibujan todos |
+| 8 | 16 sprites en una línea | `OVERFLOW` = 1 a mitad de esas líneas (y en el margen derecho de la anterior); se dibujan todos |
 | 9 | 16 sprites en y=100, ninguno en y=239; leer en `VBLANK` pasada la línea 480 | `OVERFLOW` = 0 |
 | 10 | Sprite 2× en X=312 | Se ven 8 columnas; no reaparece por la izquierda |
 | 11 | Sprite en X=511 | No se ve (no equivale a X=-1) |
@@ -2579,8 +2640,8 @@ a 2× y **no** la `D`; abajo, 12 sprites en movimiento sin cortes.
   cualquier parte.
 - El monitor (v3.0.0 y posteriores) usa `$0200-$07FF` (variables y, en `$0780-$07FF`, su pila;
   desde la v3.6.0, `$077E-$077F` es el vector de IRQ, §11.4; desde la v3.6.1 también
-  pone el fundido a 0 al volver de un programa, y desde la v3.7.0 los bancos de PSRAM
-  al banco 8 y el puntero a 0): los
+  pone el fundido a 0 al volver de un programa, desde la v3.7.0 los bancos de PSRAM
+  al banco 8 y el puntero a 0, y desde la v3.8.0 oculta los sprites 32-47): los
   programas disponen de `$0800-$7FFF` seguido. Es una convención del monitor, no del
   hardware. Hasta la v2.8.0 la pila estaba en `$3E00-$3FFF`.
 - Al configurar la FPGA (o encender) vale **0**. El botón de reset **no la borra**.
@@ -2625,13 +2686,14 @@ STATUS: `E`(7) = `ROE` o `TOE` | `RRDY`(6) | `TRDY`(5) | `TMT`(4) | `TOE`(3) | `
 ```js
 // por cada pixel visible (x 0-319, y 0-239) del frame:
 const op = slots.filter(s => opaco(s, x));   // huecos de la línea, en orden de índice
-if (op.length >= 2) { acc |= 1 << op[0].n; acc |= 1 << op[1].n; }
+if (op.length >= 2) { acc |= 1n << BigInt(op[0].n); acc |= 1n << BigInt(op[1].n); }   // 48 bits
 // al empezar la línea 480:
 SPR_COLL = acc; SPR_HIT = acc != 0; acc = 0;
 ```
 
 `slots` son los hasta 16 sprites aceptados por el evaluador en esa línea (§B.4): un
-sprite descartado por el límite no cuenta. `PRIO` y el fondo no influyen. La máscara y
+sprite descartado por el límite no cuenta. `SPR_COLL` tiene 48 bits: `$D821-$D824` =
+bits 0-31 y `$D826-$D827` = bits 32-47 (§B.12). `PRIO` y el fondo no influyen. La máscara y
 `SPR_HIT` se publican en el mismo instante en que sube `VBLANK` y no cambian hasta el
 siguiente.
 
@@ -2675,6 +2737,23 @@ c2 = (FADE & 0x10) ? 15 - y(15 - c) : y(c);
   escritura. `$C067`: accede a `mem[ptr]` sin cambiarlo.
 - `$C062` y `$C068-$C06F` leen 0 y no hacen nada al escribirlos.
 - Toda lectura del CPU en `$C066` cuenta, incluidas las lecturas fantasma del 6502.
+
+### B.12 48 sprites (manual 3.6)
+
+- OAM de 240 bytes (`sprite*5 + campo`, sprite 0-47). Por el puerto, las direcciones
+  160-239 escriben los sprites 32-47; las ≥ 240 se ignoran.
+- Sombra en `$D900-$D9EF` (lectura y escritura). `ext` = 1 tras cualquier escritura del
+  CPU en `$D9A0-$D9EF`; el reset y la escritura de `$D816` lo ponen a 0. La copia del
+  VBLANK lleva los bytes 0-239 si `ext` = 1, y 0-159 si no (los 160-239 de la OAM no
+  cambian).
+- El reset y el `SETUP` ponen `Y = $FF` en los sprites 32-47 al **empezar** (los 0-31 no
+  cambian). Al configurar la FPGA la OAM de los 0-31 vale 0.
+- Evaluador (§B.4): recorre los 48 en orden de índice, hasta 16 por línea.
+- `SOLID_HIT` (§B.5): los sprites 0-31 cuentan siempre; los 32-47, solo con `Y < 240`.
+- `$D826` = `SPR_COLL` bits 39:32, `$D827` = bits 47:40. `SPR_HIT` = 1 si algún bit de
+  los 48 es 1. `$D825` sigue siendo solo `FADE` (no se lee).
+- El monitor v3.8.0 escribe `Y = $FF` en los sprites 32-47 (OAM por el puerto y sombra)
+  al arrancar y al volver de un programa; con eso `ext` queda a 1.
 
 ---
 

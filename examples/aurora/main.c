@@ -2,7 +2,7 @@
  * AURORA - demo para el computador 6502 de la Tang Nano 9K
  * ============================================================================
  * Siete escenas encadenadas con musica SID de principio a fin:
- *   0 arranque al estilo C64      4 64 sprites (multiplexado por IRQ de linea)
+ *   0 arranque al estilo C64      4 96 sprites (multiplexado por IRQ de linea)
  *   1 estrellas + logo "6502"     5 cubo 3D (mul/div por hardware, colisiones)
  *   2 barras de color + scroller  6 twister sobre el agua (PSRAM)
  *   3 plasma                      7 creditos

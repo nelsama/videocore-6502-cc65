@@ -75,6 +75,7 @@
 #define VID_IRQ_STAT    (*(volatile uint8_t *)0xF020)
 #define VID_SPR_COLL    ((volatile uint8_t *)0xF021)
 #define VID_FADE        (*(volatile uint8_t *)0xF025)
+#define VID_SPR_COLL2   ((volatile uint8_t *)0xF026)
 #else
 #define VID_ADDR_LO   (*(volatile uint8_t *)0xD800)  /* W: dir baja VRAM     */
 #define VID_ADDR_HI   (*(volatile uint8_t *)0xD801)  /* W: área + dir alta   */
@@ -109,8 +110,9 @@
 #define VID_IRQ_CTRL    (*(volatile uint8_t *)0xD81E) /* W: bit0 IRQ de VBLANK, bit1 IRQ de línea */
 #define VID_IRQ_LINE    (*(volatile uint8_t *)0xD81F) /* W: línea lógica (0..239) de la IRQ de línea */
 #define VID_IRQ_STAT    (*(volatile uint8_t *)0xD820) /* R: pendientes; W: 1 = acuse  */
-#define VID_SPR_COLL    ((volatile uint8_t *)0xD821)  /* R: [0..3] colisión sprite<->sprite */
+#define VID_SPR_COLL    ((volatile uint8_t *)0xD821)  /* R: [0..3] colisión sprite<->sprite 0-31 */
 #define VID_FADE        (*(volatile uint8_t *)0xD825) /* W: fundido: nivel 0-15, bit4 a blanco */
+#define VID_SPR_COLL2   ((volatile uint8_t *)0xD826)  /* R: [0..1] colisión de los sprites 32-47 */
 #endif
 
 /* ===========================================================================
@@ -162,7 +164,7 @@
 #define VC_NUM_TILES          512   /* patrones de fondo (2 bancos de 256)    */
 #define VC_NUM_TILES_BANK     256   /* patrones por banco                     */
 #define VC_NUM_SPRITE_PAT     256   /* patrones de sprite utilizables (0..255)*/
-#define VC_NUM_SPRITES        32    /* slots de OAM                           */
+#define VC_NUM_SPRITES        48    /* slots de OAM (core anterior: 32)       */
 #define VC_SPRITES_PER_LINE   16    /* máximo por línea (del 17.º no se ven; core anterior: 12) */
 #define VC_MIN_SPACE          0x20  /* fuente ASCII $20-$7F ocupa estos tiles */
 
@@ -499,13 +501,13 @@ typedef struct {
     uint8_t  coll;      /* VC_COLL_*                                                 */
 } vc_sprite_t;
 
-/* --- OAM sombra ($D900-$D99F) y copia en el VBLANK ($D81D) ---
- * La OAM sombra es una copia de la OAM de 160 bytes (32 sprites x 5 campos, el
+/* --- OAM sombra ($D900-$D9EF) y copia en el VBLANK ($D81D) ---
+ * La OAM sombra es una copia de la OAM de 240 bytes (48 sprites x 5 campos, el
  * mismo formato que vc_sprite_t), mapeada en $D900. Se LEE y se ESCRIBE como
  * memoria normal (sin el puerto $D800-$D802) cuando se quiera;
  * escribir $D81D pide copiarla entera a la OAM al EMPEZAR el próximo VBLANK
  * (el hardware tarda ~6 us; el CPU no se para). El frame en curso no cambia:
- * el cambio de los 32 sprites es atómico, sin parpadeos ni sprites a medias.
+ * el cambio de los 48 sprites es atómico, sin parpadeos ni sprites a medias.
  *
  *   Recomendado - la sombra ES la tabla de sprites del juego (0 bytes de RAM):
  *       VC_OAM_SHADOW[n].y += vy; ...   // leer, modificar, escribir
@@ -513,13 +515,21 @@ typedef struct {
  *   Alternativa - array propio en RAM (código anterior):
  *       vc_sprite_t oam[VC_NUM_SPRITES];
  *       ... oam[n].x_lo = x; oam[n].y = y; ...
- *       vc_oam_dma(oam);     // copia los 160 bytes a la sombra + pide la copia
+ *       vc_oam_dma(oam);     // copia los 240 bytes a la sombra + pide la copia
  *
  * vc_oam_dma() tarda ~0,7 ms (copia por software) y se puede llamar en
  * cualquier momento del frame. Las escrituras por el puerto ($D800-$D802)
  * siguen funcionando, pero la próxima copia las pisa (la sombra manda).
  * La sombra arranca sin definir: rellenarla entera antes del primer commit.
- * Necesita el core con OAM sombra; en uno anterior no hace nada. */
+ * Necesita el core con OAM sombra; en uno anterior no hace nada.
+ *
+ * Sprites 32-47 (core de 48 sprites, Fase 26): van a continuación, en
+ * $D9A0-$D9EF y en las direcciones 160-239 del puerto. El reset y el SETUP
+ * ($D816, vc_clear_vram) los ocultan, y la copia solo los incluye desde que
+ * el programa escribe algo en $D9A0-$D9EF: un programa de 32 sprites no los
+ * ve. Con el core de 32 sprites esas escrituras no hacen nada (solo se ven
+ * los 32 primeros). vc_oam_dma() copia VC_NUM_SPRITES = 48: el array tiene
+ * que ser de VC_NUM_SPRITES. */
 #define VC_OAM_SHADOW   ((vc_sprite_t *)0xD900)
 void     vc_oam_dma(const vc_sprite_t *oam);
 void     vc_oam_commit(void);
@@ -534,14 +544,15 @@ void     vc_sprite16_set(uint8_t first, uint16_t x, uint8_t y,
 uint8_t  vc_solid_hit(void);                        /* flag global            */
 
 /* Colisión SPRITE <-> SPRITE por hardware (core con IRQ de vídeo, Fase 23).
- * Al empezar cada VBLANK el core deja en $D821-$D824 qué sprites tocaron a
+ * Al empezar cada VBLANK el core deja en $D821-$D824 (sprites 0-31) y
+ * $D826-$D827 (sprites 32-47, core de 48 sprites) qué sprites tocaron a
  * otro durante el frame que acaba de dibujarse (un píxel OPACO de los dos en
  * el mismo punto; los transparentes no cuentan). VC_STATUS_SPR_HIT dice si
  * hubo alguna. Con tres sprites en el mismo píxel solo se marcan los dos de
  * menor índice en ese píxel. Uso típico, tras vc_wait_vblank():
  *     if (vc_spr_hit(JUGADOR)) { ...buscar con quién por cajas... }
  * Ventaja: el juego solo compara cajas cuando el hardware ya vio un choque. */
-uint8_t  vc_spr_hit(uint8_t n);     /* != 0: el sprite n tocó a otro sprite   */
+uint8_t  vc_spr_hit(uint8_t n);     /* != 0: el sprite n (0-47) tocó a otro   */
 
 /* --- Fundido por hardware (core con fundido, Fase 24; registro $D825) ---
  * Oscurece (o aclara) TODA la imagen sin tocar las paletas: cada componente

@@ -1,4 +1,5 @@
-; void vc_clear_oam(void)   Y = 248 y COLL = 0 en los 32 sprites
+; void vc_clear_oam(void)   Y = 248 y COLL = 0 en los 48 sprites
+;   (con el core de 32 sprites, las direcciones 160-239 no hacen nada)
         .include "vc.inc"
         .export _vc_clear_oam
 _vc_clear_oam:
@@ -16,6 +17,6 @@ _vc_clear_oam:
         lda #0
         sta VID_DATA
         inx
-        cpx #160
+        cpx #240
         bne @loop
         rts

@@ -55,7 +55,7 @@ gestiona por ti (`vc_*`); solo necesitas conocerlas para **calcular presupuestos
 | **Tilemap** | 2048 celda(s) | qué tile va en cada celda del mundo 64×32 | `vc_put_cell` |
 | **Atributos** | 2048 celda(s) | paleta (0-7), banco de tiles, flips, prioridad y sólido por celda | `vc_set_cell_attr` |
 | **Patrones de fondo** | 512 patrones (2 bancos de 256) | los dibujos de los tiles (8×8, 2bpp) | `vc_load_bg_pattern`, `vc_load_bg_pattern_bank` |
-| **OAM** | 160 B (32 sprites) | X / Y / TILE / FLAGS / COLL de cada sprite | `vc_sprite_set` |
+| **OAM** | 240 B (48 sprites) | X / Y / TILE / FLAGS / COLL de cada sprite | `vc_sprite_set` |
 | **Patrones de sprite** | 256 patrones | los dibujos de los sprites (8×8, 2bpp) | `vc_load_spr_pattern` |
 
 > ⚠️ **Los patrones de sprite 0-2 NO arrancan vacíos.** Al encender, el core graba
@@ -66,7 +66,7 @@ gestiona por ti (`vc_*`); solo necesitas conocerlas para **calcular presupuestos
 > Lo mismo pasa con los **tiles de fondo 0-7** (traen texturas de demo).
 
 > **Banco de patrones vs OAM:** el **banco de patrones** son los *dibujos*
-disponibles; la **OAM** (32 sprites) son los sprites *colocados* en pantalla. Cada
+disponibles; la **OAM** (48 sprites) son los sprites *colocados* en pantalla. Cada
 entrada de la OAM tiene un campo `TILE` que dice cuál de los dibujos usa. Varios
 sprites pueden compartir el mismo patrón. (Ver el aviso de límite real en
 "Sprites (OAM)" más abajo.)
@@ -134,7 +134,7 @@ vc_clear_vram();   /* setup por hardware: limpia VRAM + recarga la fuente */
 `vc_clear_vram()` usa el **setup de VRAM por hardware** del core (`$D816`/`$D817`),
 la misma máquina que inicializa la VRAM al arrancar. Limpia tilemap y atributos,
 borra los patrones de fondo 0-7 y de sprite 0-2, **vuelve a expandir la fuente de texto**
-y deshabilita los 32 sprites. Todo en **~120-275 µs** (en vez del bucle celda a
+y deshabilita los 48 sprites. Todo en **~120-275 µs** (en vez del bucle celda a
 celda, que tardaría ~ms). Es la forma recomendada de **cambiar de escena**.
 
 > ⚠️ **`vc_clear_vram()` borra solo los patrones de fondo 0-7 y de sprite 0-2.**
@@ -157,7 +157,7 @@ Funciones individuales (no usan el setup; control fino):
 | `vc_clear_attr()` | Atributos a 0 (paleta 0, sin flags) |
 | `vc_clear_bg_patterns()` | Los 512 patrones de fondo (los dos bancos) a 0 ⚠️ borra la fuente (recuperable con `vc_clear_vram()`) |
 | `vc_clear_spr_patterns()` | Los 256 patrones de sprite a 0 |
-| `vc_clear_oam()` | Deshabilita los 32 sprites |
+| `vc_clear_oam()` | Deshabilita los 48 sprites |
 
 > Llama `vc_clear_vram()` **después** de `vc_wait_ready()` y carga tus tiles
 > **después** de limpiar.
@@ -478,7 +478,8 @@ Puntos de colisión: `VC_COLL_TOPLEFT`, `VC_COLL_CENTER`, `VC_COLL_FEET`,
 `VC_COLL_HEAD`, `VC_COLL_LEFT`, `VC_COLL_RIGHT`, o `VC_COLL_POINT(dx,dy)`.
 
 > ⚠️ **`Y ≥ 248` solo desactiva el *dibujado*, NO la colisión.** El barrido del
-> hardware recorre los 32 sprites sin filtrar por `Y`, así que un sprite “aparcado”
+> hardware recorre los sprites 0-31 sin filtrar por `Y` (los 32-47 solo cuentan con
+> `Y < 240`), así que un sprite “aparcado”
 > puede seguir activando `vc_solid_hit()`. Por eso `vc_sprite_disable()` y
 > `vc_clear_oam()` **también ponen `X = 0`, `Y = 248`, `FLAGS = 0` y el `COLL_POINT`
 > a `0`**. Dejando `X = 0` el punto cae en la **fila 31, columna 0**, fuera de
@@ -627,8 +628,9 @@ if (vc_status() & VC_STATUS_SPR_HIT) {      /* algún choque en el frame anterio
 }
 ```
 
-- `vc_spr_hit(n)` devuelve distinto de 0 si el sprite `n` tocó a otro. La máscara
-  completa está en `VID_SPR_COLL[0..3]` (bit `n & 7` del byte `n >> 3`).
+- `vc_spr_hit(n)` devuelve distinto de 0 si el sprite `n` (0-47) tocó a otro. La
+  máscara completa está en `VID_SPR_COLL[0..3]` (sprites 0-31, bit `n & 7` del byte
+  `n >> 3`) y `VID_SPR_COLL2[0..1]` (sprites 32-47; `$D825` en medio es `FADE`).
 - Refleja el **frame anterior** y no se borra al leer.
 - Dice *quién* chocó, no *con quién*: para emparejarlos, compara cajas sólo entre los
   sprites marcados.
@@ -714,7 +716,7 @@ for (;;) {
 
 ### OAM sombra
 
-La **OAM sombra** (`$D900`-`$D99F`) es una copia de los 32 sprites (160 bytes, el mismo
+La **OAM sombra** (`$D900`-`$D9EF`) es una copia de los 48 sprites (240 bytes, el mismo
 formato que `vc_sprite_t`) que se **lee y se escribe** como memoria normal. `vc_oam_commit()`
 (registro `$D81D`) pide al hardware que la pase entera a la OAM al **empezar el próximo
 VBLANK**: el cambio es atómico (nunca se ven sprites a medio mover) y el CPU no se para.
@@ -737,11 +739,17 @@ vc_sprite_t oam[VC_NUM_SPRITES];      /* la "OAM" del juego, en RAM */
 /* durante el frame: modificar el array como cualquier variable */
 oam[3].x_lo = x; oam[3].y = y; oam[3].flags = VC_SPPAL_2;
 
-vc_oam_dma(oam);                      /* copia a la sombra + commit (~0,7 ms) */
+vc_oam_dma(oam);                      /* copia a la sombra + commit (~1 ms) */
 ```
 
 - Se puede llamar en **cualquier momento del frame**, no hace falta esperar al VBLANK:
-  el frame en curso no cambia y el siguiente sale con los 32 sprites nuevos.
+  el frame en curso no cambia y el siguiente sale con los 48 sprites nuevos.
+- `vc_oam_dma(oam)` copia `VC_NUM_SPRITES` (48) sprites: declara el array con
+  `VC_NUM_SPRITES`, no con 32.
+- **Sprites 32-47** (core de 48 sprites): el reset y `vc_clear_vram()` los ocultan, y
+  la copia solo los lleva desde que el programa escribe algo en `VC_OAM_SHADOW[32..47]`.
+  Así un programa de 32 sprites no los ve nunca. Con el core de 32 sprites esas
+  escrituras no hacen nada (solo se ven los 0-31). Ver el manual §6.6.
 - La sombra arranca sin definir: rellénala entera (por ejemplo con `vc_oam_dma` o un
   bucle) antes del primer commit, con `y` ≥ 248 en los sprites sin usar.
 - Al leer se obtiene la sombra (lo último escrito), no la OAM que se está dibujando.
@@ -1154,7 +1162,7 @@ VC_STATUS_VBLANK  VC_STATUS_OVERFLOW  VC_STATUS_SOLID_HIT  VC_STATUS_VIDEO_READY
 
 /* Geometría */
 VC_SCREEN_COLS (40)  VC_SCREEN_ROWS (30)  VC_MAP_COLS (64)  VC_MAP_ROWS (32)
-VC_NUM_SPRITES (32)  VC_TILE_BLANK (0)  VC_CHAR_SPACE (0x20)
+VC_NUM_SPRITES (48)  VC_TILE_BLANK (0)  VC_CHAR_SPACE (0x20)
 /* Filas seguras para contenido: 1..28 (ver overscan) */
 
 /* Macros útiles */
@@ -1204,7 +1212,8 @@ texto y colisiones. Úsala como plantilla. El resto de ejemplos
 - **Hay transparencia entre sprites**: donde el de delante es color 0 se ve el de
   detrás. En cada píxel gana el sprite **opaco** de menor índice, y después se aplica
   **su** `VC_SPR_PRIO` frente al fondo.
-- **32 sprites** en OAM, **256 patrones** de sprite, **512** de fondo (dos bancos de 256).
+- **48 sprites** en OAM (32 con el core anterior), **256 patrones** de sprite, **512** de
+  fondo (dos bancos de 256). Siguen siendo **16 por línea** como mucho.
 - La VRAM es **solo de escritura**: mantén tu propia copia del texto/mapa en RAM.
 - Colisión sprite↔sprite: máscara de **hardware** (`vc_spr_hit`), sin decir con quién;
   para emparejar, **software** (`vc_box_overlap`/`vc_box_contains`).

@@ -100,6 +100,33 @@ _main:
         lda #3
         rts
 @c3:
+        ; --- sprites 32-47 (Fase 26): $F026-$F027, sin leer FADE ($F025) ---
+        lda #$FF
+        sta COLL+4              ; FADE: no debe leerse
+        lda #$02
+        sta COLL+5              ; sprite 33
+        lda #$80
+        sta COLL+6              ; sprite 47
+        lda #33
+        jsr _vc_spr_hit
+        cmp #0
+        bne @c40
+        lda #40
+        rts
+@c40:   lda #32
+        jsr _vc_spr_hit
+        ESPERA_A0 41
+        lda #47
+        jsr _vc_spr_hit
+        cmp #0
+        bne @c42
+        lda #42
+        rts
+@c42:   lda #40
+        jsr _vc_spr_hit
+        ESPERA_A0 43
+        lda #0
+        sta COLL+4
         ; --- install: vector, CTRL = 1, STAT = 3 (acuse) ---
         lda #<previo
         sta IRQ_VEC
