@@ -2641,7 +2641,8 @@ a 2× y **no** la `D`; abajo, 12 sprites en movimiento sin cortes.
 - El monitor (v3.0.0 y posteriores) usa `$0200-$07FF` (variables y, en `$0780-$07FF`, su pila;
   desde la v3.6.0, `$077E-$077F` es el vector de IRQ, §11.4; desde la v3.6.1 también
   pone el fundido a 0 al volver de un programa, desde la v3.7.0 los bancos de PSRAM
-  al banco 8 y el puntero a 0, y desde la v3.8.0 oculta los sprites 32-47): los
+  al banco 8 y el puntero a 0, desde la v3.8.0 oculta los sprites 32-47, y desde la
+  v3.9.0 usa `$0770-$0777` para las variables de vídeo de la ROM API): los
   programas disponen de `$0800-$7FFF` seguido. Es una convención del monitor, no del
   hardware. Hasta la v2.8.0 la pila estaba en `$3E00-$3FFF`.
 - Al configurar la FPGA (o encender) vale **0**. El botón de reset **no la borra**.

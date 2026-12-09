@@ -634,9 +634,6 @@ typedef struct {
 
 #define ROMAPI_VC_BASE          0xBE40    /* firma "VC" + version */
 
-/* Vector de IRQ en RAM (monitor v3.6.0+). Por defecto apunta a un RTI. */
-#define ROMAPI_IRQ_VEC          (*(void (**)(void))0x077E)
-
 /* 1 = la ROM incluye el video */
 #define rom_vc_present() \
     (*(const uint8_t*)0xBE40 == 0x56 && *(const uint8_t*)0xBE41 == 0x43 && \
@@ -648,7 +645,9 @@ typedef struct {
  * (rom_vc_load_bg_pattern_bank, rom_vc_load_tiles_bank) y 256 patrones de
  * sprite; 4 = v3.5.0+, con la tabla de scroll por linea
  * (rom_vc_line_scroll_enable/set/load/fill) y la OAM sombra
- * (rom_vc_oam_dma, rom_vc_oam_commit). Comprobar rom_vc_version() >= 3 (o >= 4) antes de usar
+ * (rom_vc_oam_dma, rom_vc_oam_commit); 5 = v3.9.0+, con la segunda tabla
+ * "V2" (ver al final: IRQ de video, fundido, spr_hit, oam_dma48).
+ * Comprobar rom_vc_version() >= 3 (o >= 4) antes de usar
  * las funciones de esa version: en una ROM anterior su entrada no hace nada.
  * Las de la version 4 necesitan ademas el core de video con tabla por linea y
  * OAM sombra: en uno anterior escriben registros que no existen. */
@@ -907,6 +906,53 @@ typedef struct {
      ((void (*)(uint16_t))ROMAPI_VC_LINE_SCROLL_LOAD)((uint16_t)(valores)))
 #define rom_vc_oam_commit() \
     (((void (*)(void))ROMAPI_VC_OAM_COMMIT)())
+
+/* ---------------------------------------------------------------------------
+ * Segunda tabla de video ("V2", monitor v3.9.0, version de la tabla $BE42 = 5)
+ * IRQ de video, fundido, colision sprite<->sprite de 48 sprites y OAM DMA de
+ * 240 bytes. Comprobar rom_vc_v2_present() antes de usarlas: en una ROM
+ * anterior esas direcciones son codigo del monitor y la llamada se cuelga.
+ * La IRQ necesita el core con IRQ de video, el fundido el core con fundido y
+ * spr_hit de los sprites 32-47 / oam_dma48 el core de 48 sprites.
+ * ------------------------------------------------------------------------- */
+#define ROMAPI_VC2_BASE         0xBDC0    /* firma "V2" + version */
+#define rom_vc_v2_present() \
+    (*(const uint8_t*)0xBDC0 == 0x56 && *(const uint8_t*)0xBDC1 == 0x32 && \
+     *(const uint8_t*)0xBDC2 != 0)
+
+/* Variables de la ROM (direcciones fijas) */
+#define rom_vc_frames             (*(volatile uint8_t*)0x0770)
+#define rom_vc_fade_level         (*(uint8_t*)0x0771)
+
+#define ROMAPI_VC_IRQ_INSTALL          0xBDC3
+#define ROMAPI_VC_IRQ_REMOVE           0xBDC6
+#define ROMAPI_VC_WAIT_FRAME           0xBDC9
+#define ROMAPI_VC_IRQ_LINE             0xBDCC
+#define ROMAPI_VC_SPR_HIT              0xBDCF
+#define ROMAPI_VC_FADE                 0xBDD2
+#define ROMAPI_VC_FADE_OUT             0xBDD5
+#define ROMAPI_VC_FADE_IN              0xBDD8
+#define ROMAPI_VC_OAM_DMA48            0xBDDB
+
+#define rom_vc_irq_install() \
+    (((void (*)(void))ROMAPI_VC_IRQ_INSTALL)())
+#define rom_vc_irq_remove() \
+    (((void (*)(void))ROMAPI_VC_IRQ_REMOVE)())
+#define rom_vc_wait_frame() \
+    (((uint8_t (*)(void))ROMAPI_VC_WAIT_FRAME)())
+#define rom_vc_irq_line(linea, rutina) \
+    (*(volatile uint8_t*)0xF0 = (uint8_t)(linea), \
+     ((void (*)(uint16_t))ROMAPI_VC_IRQ_LINE)((uint16_t)(rutina)))
+#define rom_vc_spr_hit(n) \
+    (((uint8_t (*)(uint8_t))ROMAPI_VC_SPR_HIT)((uint8_t)(n)))
+#define rom_vc_fade(valor) \
+    (((void (*)(uint8_t))ROMAPI_VC_FADE)((uint8_t)(valor)))
+#define rom_vc_fade_out(frames) \
+    (((void (*)(uint8_t))ROMAPI_VC_FADE_OUT)((uint8_t)(frames)))
+#define rom_vc_fade_in(frames) \
+    (((void (*)(uint8_t))ROMAPI_VC_FADE_IN)((uint8_t)(frames)))
+#define rom_vc_oam_dma48(oam) \
+    (((void (*)(uint16_t))ROMAPI_VC_OAM_DMA48)((uint16_t)(oam)))
 /* VIDEO-FIN */
 
 #endif /* ROMAPI_H */

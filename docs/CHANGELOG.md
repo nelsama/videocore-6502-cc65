@@ -26,6 +26,17 @@ solo el registro de cambios.
   de línea y la OAM sombra, multiplicador/divisor, colisión sprite↔sprite, fundido, 8+8
   paletas). Todas las escenas a 60 frames por segundo, probada en la placa.
 
+### Monitor v3.9.0: todo el core de vídeo en la ROM
+
+- La ROM tiene ahora todo lo de la librería que es del core de vídeo: una segunda
+  tabla (`V2`, `$BDC0`) con `vc_irq_install`, `vc_irq_remove`, `vc_wait_frame`,
+  `vc_irq_line`, `vc_spr_hit` (48 sprites), `vc_fade`, `vc_fade_out`, `vc_fade_in`
+  y un `oam_dma` de 240 bytes, más `vc_frames` y `vc_fade_level` en `$0770-$0771`.
+- Para usarlas sin enlazar `vc.lib`: las macros `rom_vc_*` de `romapi.h`, o el puente
+  `vcrom.lib` del monitor con los mismos nombres `vc_*` (comprobar `vc_rom_v2()`).
+  Probado con `examples/irqmath` enlazado contra `vcrom.lib`.
+- La librería no cambia: sigue teniendo sus propias copias para quien la enlaza.
+
 ### Core de 48 sprites (fpga-6502-16k Fase 26, monitor v3.8.0)
 
 Los programas anteriores siguen funcionando igual: los sprites 32-47 arrancan ocultos,
