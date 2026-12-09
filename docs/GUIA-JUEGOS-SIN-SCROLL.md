@@ -22,7 +22,7 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 4. **"Patrón" ≠ "tile".** El patrón es el dibujo (2 planos de 8 bytes); el tile es
    el índice. El tilemap guarda índices.
 5. **Lo que se mueve libre píxel a píxel → sprites. Lo que es rejilla o son
-   muchos → tiles.** Máx. **32 sprites**, **16 por línea**.
+   muchos → tiles.** Máx. **48 sprites**, **16 por línea**.
 6. **El estado del juego vive en RAM** (arrays propios). La VRAM solo lo refleja.
    Nunca "consultes la VRAM" para saber qué hay: guarda tú el estado.
 7. **Sin scroll**: deja el scroll a 0 y no uses bandas. Todo el juego cabe en la
@@ -82,7 +82,7 @@ Destilado de cinco juegos reales ya funcionando en este hardware:
 
 ## 1.4 Sprites (OAM)
 
-- **32 sprites**, cada uno de **8×8** nativo (o 16×16 con `SCALE2X`).
+- **48 sprites** (32 con el core anterior), cada uno de **8×8** nativo (o 16×16 con `SCALE2X`).
 - **Máximo 16 sprites por línea horizontal**; del 17.º en adelante no se ven.
   `OVERFLOW` se activa al llegar a 16 y se recalcula en cada línea: leído en VBLANK
   solo informa de la línea 239. **Planifica el reparto por fila.**
@@ -355,7 +355,7 @@ if (board[celda(y)][celda(x)] == MURO) { /* choque */ }
 
 > ⚠️ **Tres trampas de este mecanismo** (manual §6.1 y §10):
 > 1. **`Y ≥ 248` no desactiva la colisión**, solo el dibujado: el barrido recorre los
->    32 sprites. `vc_sprite_disable()` y `vc_clear_oam()` limpian el `COLL_POINT` para
+>    sprites 0-31 (los 32-47, solo si `Y < 240`). `vc_sprite_disable()` y `vc_clear_oam()` limpian el `COLL_POINT` para
 >    evitarlo; si aparcas sprites a mano, hazlo tú.
 > 2. **No hay recorte a pantalla:** un sprite en el borde derecho puede colisionar con
 >    la celda 40 (fuera de vista pero válida en el mapa).

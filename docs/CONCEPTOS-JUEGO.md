@@ -94,7 +94,7 @@ Diferencias con los tiles:
 | | Tile (fondo) | Sprite |
 |---|---|---|
 | Posición | fija a la cuadrícula (columna/fila) | libre, en píxeles (X, Y) |
-| Cuántos | hasta 512 patrones, 2048 celdas | **32 sprites** a la vez |
+| Cuántos | hasta 512 patrones, 2048 celdas | **48 sprites** a la vez (32 con el core anterior) |
 | Colores | 4 (según paleta de la celda) | 4 (según paleta del sprite) |
 | Por línea | ilimitados | **máx. 16 por línea horizontal** |
 | Tamaño | 8×8 | 8×8 (o 16×16 al doble) |
@@ -298,7 +298,7 @@ variaciones sobre este esqueleto.
 | **Tilemap** | cuadrícula 64×32 que dice qué tile va en cada celda (más grande que la pantalla) |
 | **Atributo** | byte por celda: paleta (0-3) y sólido |
 | **Sprite** | dibujo libre de 8×8 colocado en una posición X,Y (hasta 32, en la OAM) |
-| **OAM** | tabla de los 32 sprites: X, Y, TILE, FLAGS, COLL |
+| **OAM** | tabla de los 48 sprites: X, Y, TILE, FLAGS, COLL |
 | **`TILE` (del OAM)** | índice de **patrón de sprite** (0-255) — NO es un tile de fondo |
 | **VRAM** | memoria de vídeo (solo escritura) donde viven tilemap, atributos y patrones |
 | **Paleta** | traduce índice (0-3) a color; 4 de fondo + 4 de sprite, reescribibles |
