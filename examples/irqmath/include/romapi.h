@@ -919,6 +919,9 @@ typedef struct {
 #define rom_vc_v2_present() \
     (*(const uint8_t*)0xBDC0 == 0x56 && *(const uint8_t*)0xBDC1 == 0x32 && \
      *(const uint8_t*)0xBDC2 != 0)
+/* Version de la tabla V2: 1 = v3.9.0; 2 = v3.10.0, con el puerto de VRAM
+ * (rom_vc_vram_step/read/write_n/read_n; necesitan el core de la Fase 27) */
+#define rom_vc_v2_version() (*(const uint8_t*)0xBDC2)
 
 /* Variables de la ROM (direcciones fijas) */
 #define rom_vc_frames             (*(volatile uint8_t*)0x0770)
@@ -933,6 +936,10 @@ typedef struct {
 #define ROMAPI_VC_FADE_OUT             0xBDD5
 #define ROMAPI_VC_FADE_IN              0xBDD8
 #define ROMAPI_VC_OAM_DMA48            0xBDDB
+#define ROMAPI_VC_VRAM_STEP            0xBDDE
+#define ROMAPI_VC_READ                 0xBDE1
+#define ROMAPI_VC_WRITE_N              0xBDE4
+#define ROMAPI_VC_READ_N               0xBDE7
 
 #define rom_vc_irq_install() \
     (((void (*)(void))ROMAPI_VC_IRQ_INSTALL)())
@@ -953,6 +960,21 @@ typedef struct {
     (((void (*)(uint8_t))ROMAPI_VC_FADE_IN)((uint8_t)(frames)))
 #define rom_vc_oam_dma48(oam) \
     (((void (*)(uint16_t))ROMAPI_VC_OAM_DMA48)((uint16_t)(oam)))
+#define rom_vc_vram_step(paso) \
+    (((void (*)(uint8_t))ROMAPI_VC_VRAM_STEP)((uint8_t)(paso)))
+#define rom_vc_read(area, addr) \
+    (*(volatile uint8_t*)0xF0 = (uint8_t)(area), \
+     ((uint8_t (*)(uint16_t))ROMAPI_VC_READ)((uint16_t)(addr)))
+#define rom_vc_write_n(area, addr, src, n) \
+    (*(volatile uint16_t*)0xF0 = (uint16_t)(src), \
+     *(volatile uint16_t*)0xF2 = (uint16_t)(addr), \
+     *(volatile uint8_t*)0xF4 = (uint8_t)(area), \
+     ((void (*)(uint8_t))ROMAPI_VC_WRITE_N)((uint8_t)(n)))
+#define rom_vc_read_n(area, addr, dst, n) \
+    (*(volatile uint16_t*)0xF0 = (uint16_t)(dst), \
+     *(volatile uint16_t*)0xF2 = (uint16_t)(addr), \
+     *(volatile uint8_t*)0xF4 = (uint8_t)(area), \
+     ((void (*)(uint8_t))ROMAPI_VC_READ_N)((uint8_t)(n)))
 /* VIDEO-FIN */
 
 #endif /* ROMAPI_H */

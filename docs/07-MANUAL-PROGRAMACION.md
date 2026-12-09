@@ -9,8 +9,9 @@
 > **caja negra** (registros y memoria). No necesitas conocer cómo está hecho por
 > dentro. Los ejemplos están en ensamblador (ca65 / cc65).
 
-**Versión del manual:** 3.6 (2026-12-08). **32 KB de RAM** (`$0000-$7FFF`), **4 MB
+**Versión del manual:** 3.7 (2026-12-09). **32 KB de RAM** (`$0000-$7FFF`), **4 MB
 de PSRAM** por bancos (§2.8) y **48 sprites** (§6.6).
+En 3.7: la VRAM se lee y el puerto tiene auto-incremento (`$D82E`/`$D82F`, §2.4b).
 En 3.6: 48 sprites, compatibles con los programas de 32 (§6.6).
 En 3.5: bancos de PSRAM, con una ventana de 4 KB en `$E000` y un puerto (§2.8).
 En 3.4: fundido a negro o a blanco por hardware (§4.6).
@@ -139,7 +140,7 @@ práctica:
 |-----|--------|-----|-------------|
 | `$D800` | `VID_ADDR_LO` | W | Dirección de VRAM, byte bajo (8 bits) |
 | `$D801` | `VID_ADDR_HI` | W | Área + dirección alta (ver §2.2) |
-| `$D802` | `VID_DATA` | W | Dato; **escribirlo dispara la escritura** |
+| `$D802` | `VID_DATA` | R/W | Dato; **escribirlo dispara la escritura**; leerlo da el dato de la dirección actual (§2.4b) |
 | `$D803` | `STATUS` | R | VBLANK / OVERFLOW / SOLID_HIT / VIDEO_READY / SPR_HIT. Ver §11 |
 | `$D804` | `SCROLL_X_LO` | W | Scroll X (banda media), byte bajo |
 | `$D805` | `SCROLL_X_HI` | W | Scroll X, bits 2:0 |
@@ -169,6 +170,8 @@ práctica:
 | `$D821`-`$D824` | `SPR_COLL` | R | Sprites 0-31 que tocaron a otro en el frame anterior (bit *n* = sprite *n*). Ver §10.5 |
 | `$D825` | `FADE` | W | Fundido: bits 3:0 = nivel (0 normal, 15 negro o blanco), bit 4 = a blanco. Ver §4.6 |
 | `$D826`-`$D827` | `SPR_COLL2` | R | Lo mismo para los sprites 32-39 y 40-47. Ver §6.6 y §10.5 |
+| `$D82E` | `VID_STEP` | W | Paso del auto-incremento de `$D82F` (1 tras el reset). Ver §2.4b |
+| `$D82F` | `VID_DATA_INC` | R/W | Como `$D802` y después avanza la dirección. Ver §2.4b |
 | `$D900`-`$D9EF` | `OAM_SHADOW` | R/W | **OAM sombra**: 240 bytes de lectura y escritura, mismo formato que la OAM (§6.1). Ver §6.5 |
 
 ### 2.2 Encoding de `$D801` (área + dirección alta)
@@ -257,7 +260,61 @@ bits del `$D801`. Cada una tiene su propio espacio de direcciones (empieza en 0)
   direccionable por este puerto desde el CPU; se copia a los patrones de fondo en el
   arranque (ver §9).
 - El OAM **no tiene “dirección de patrón”**: es una memoria propia, fuera de la VRAM;
-  su dirección es simplemente el índice de byte (0..159).
+  su dirección es simplemente el índice de byte (0..239).
+
+### 2.4b Leer la VRAM y auto-incremento (`$D802`, `$D82E`, `$D82F`, manual 3.7)
+
+El puerto de la VRAM también **se lee** y tiene un segundo registro de datos que
+**avanza solo**. `$D800`-`$D802` siguen funcionando exactamente igual que antes al
+escribir.
+
+| Registro | | Qué hace |
+|---|---|---|
+| `$D802` `VID_DATA` | R | **Lee** el dato de la dirección actual. En los patrones, el plano que indica `pat_hi` (bit 5 de `$D801`). La dirección no cambia |
+| `$D82E` `VID_STEP` | W | Paso del auto-incremento, 0-255. Vale **1** tras el reset; **64** = una celda hacia abajo en el mapa |
+| `$D82F` `VID_DATA_INC` | R/W | Lee o escribe como `$D802` y **después suma `VID_STEP` a la dirección** (11 bits, de 2047 vuelve a 0; el área no cambia) |
+
+- **Lectura por adelantado:** al fijar la dirección (`$D800`/`$D801`), después de cada
+  escritura y después de cada acceso a `$D82F`, el core trae el dato siguiente. Cuando
+  el CPU lee, ya está: un `LDA $D802` justo después de `STA $D801` funciona, y lo que
+  se acaba de escribir se lee bien.
+- **Patrones con `$D82F`:** en las áreas de patrones de fondo y de sprite, `$D82F`
+  alterna **plano 0 y plano 1** (sin mirar `pat_hi`) y avanza después del plano 1. Una
+  fila se escribe (o se lee) con dos accesos seguidos: plano 0, plano 1. Escribir
+  `$D800` o `$D801` vuelve al plano 0.
+- **Solo instrucciones absolutas con `$D82F`** (`LDA`/`LDX`/`LDY`/`STA`/`STX`/`STY
+  $D82F`). Las indexadas (`STA $D82F,X`) y las de lectura-modificación-escritura
+  (`INC $D82F`) hacen lecturas fantasma que también avanzarían la dirección.
+- **La OAM no se lee por el puerto** (devuelve 0): se lee la OAM sombra (§6.5).
+- Durante el setup (`BUSY`) las lecturas no valen, igual que las escrituras se ignoran.
+- Con el core anterior, `$D802` leído y `$D82E`/`$D82F` no responden (bus libre).
+
+```asm
+; Columna nueva de 30 celdas para el scroll horizontal (col en X, datos en COLD)
+    LDA #64
+    STA $D82E           ; paso 64: una fila del mapa por acceso
+    STX $D800           ; fila 0, columna X
+    LDA #$00
+    STA $D801           ; area tilemap
+    LDY #0
+@c: LDA COLD,Y
+    STA $D82F           ; escribe y baja una fila
+    INY
+    CPY #30
+    BNE @c
+    LDA #1
+    STA $D82E           ; paso 1 otra vez
+
+; Leer la celda (col 5, fila 3): que tile hay ahi
+    LDA #3*64+5
+    STA $D800
+    LDA #$00
+    STA $D801
+    LDA $D802           ; tile de la celda
+```
+
+En C: `vc_read`, `vc_write_n`, `vc_read_n` y `vc_vram_step` (librería y ROM API del
+monitor v3.10.0).
 
 ### 2.5 Registros de sistema: flag de usuario (`$C004`)
 
@@ -1592,8 +1649,9 @@ clr_col:
 > Esta versión recalcula ambos bytes desde `f` y `col` en cada celda (sin llevar
 > acarreo), igual que `put_xy` (§9.3). Requiere las variables `FROW` y un temporal.
 
-> **Nota:** el puerto indirecto no auto-incrementa; hay que reescribir `$D800/$D801`
-> antes de cada `$D802`. El ejemplo lo hace en cada iteración.
+> **Nota:** `$D802` no auto-incrementa; hay que reescribir `$D800/$D801` antes de cada
+> `$D802`, como hace el ejemplo. Con el core de la Fase 27 se puede usar `$D82F`, que
+> avanza solo (§2.4b).
 
 ### 9.7 Scroll de texto (subir una línea)
 
@@ -2079,9 +2137,10 @@ y `vc_irq_remove()`, y el contador `vc_frames`.
 
 ### 12.1 Dibujar un fondo de un color (lleno)
 
-> ⚠️ **El puerto indirecto NO auto-incrementa.** Cada escritura a `$D802` usa la
+> ⚠️ **`$D802` NO auto-incrementa.** Cada escritura a `$D802` usa la
 dirección que haya en `$D800`/`$D801`. Para recorrer varias celdas hay que
-**reescribir `$D800`/`$D801` antes de cada `$D802`**.
+**reescribir `$D800`/`$D801` antes de cada `$D802`**, o usar `$D82F`, que avanza solo
+(core de la Fase 27, §2.4b).
 
 ```asm
 ; Rellena las 64*32=2048 celdas del mapa con el tile TILE
@@ -2432,6 +2491,7 @@ del resto del manual pareciera contradecir este apéndice, manda el apéndice.
 | Fundido `$D825` | No existía | A negro o a blanco, 16 niveles | Ver §B.10 (manual 3.4) |
 | Bancos de PSRAM `$C060-$C06F`, `$E000-$EFFF` | No existían (`$E000` leía basura) | 4 MB por ventana y puerto | Ver §B.11 (manual 3.5) |
 | Sprites | 32 | **48** (los 32-47 en `$D9A0-$D9EF`, puerto 160-239, colisión `$D826-$D827`) | Ver §B.12 (manual 3.6) |
+| Lectura de la VRAM y auto-incremento | `$D802` solo escritura | `$D802` se lee; `$D82E` paso, `$D82F` avanza | Ver §B.13 (manual 3.7) |
 
 **No cambian:** direcciones y formato de registros, OAM, patrones, tilemap, atributos,
 paletas, scroll, bandas, `SOLID_HIT`, `SETUP`, fuente y tiempos de vídeo.
@@ -2455,10 +2515,11 @@ para el programa: no hay nada que emular.
 
 ### B.3 Memoria y estado inicial
 
-- **Dirección de VRAM** = `($D801 & 7) << 8 | $D800`. No se auto-incrementa.
+- **Dirección de VRAM** = `($D801 & 7) << 8 | $D800`. `$D802` no la cambia; `$D82F` sí
+  (§B.13).
 - **OAM:** solo cuentan los 8 bits bajos de la dirección (`$C0`-`$C7` equivalen).
   Direcciones **≥ 240: se ignoran** (≥ 160 con el core de 32 sprites). El CPU no puede
-  leer el OAM ni la VRAM.
+  leer el OAM por el puerto; la VRAM sí desde la Fase 27 (§B.13).
 - **OAM, bits ignorados:** `TILE` bits 7:6, `FLAGS` bit 3, `COLL_POINT` bits 7:6.
 - **Patrones** (fondo 2048 palabras, sprite 512): escribir el plano 0 solo guarda el byte
   en un registro temporal; escribir el plano 1 graba la **palabra completa** en la
@@ -2755,6 +2816,24 @@ c2 = (FADE & 0x10) ? 15 - y(15 - c) : y(c);
   los 48 es 1. `$D825` sigue siendo solo `FADE` (no se lee).
 - El monitor v3.8.0 escribe `Y = $FF` en los sprites 32-47 (OAM por el puerto y sombra)
   al arrancar y al volver de un programa; con eso `ext` queda a 1.
+
+### B.13 Puerto de VRAM con lectura (manual 3.7)
+
+- Estado: `dir` (11 bits, `($D801 & 7) << 8 | $D800`), `step` (8 bits, reset 1) y
+  `fase` (1 bit). Escribir `$D800` o `$D801` pone `fase = 0`.
+- `patron` = área `$80-$BF`, o área `$C0-$FF` con el bit 3 de `$D801` a 1.
+- Leer `$D802`: tilemap/atributos → el byte de `dir`; patrones → el plano `pat_hi` de la
+  palabra de `dir` (con el banco del bit 4 en el fondo); OAM → 0. No cambia nada.
+- `$D82E` (W): `step = dato`.
+- `$D82F`, escritura: si `patron`, escribe como `$D802` con `pat_hi = fase`; si `fase`
+  era 1 hace `dir += step`; luego `fase ^= 1`. Si no es `patron`: escribe como `$D802`
+  y `dir += step`. `dir` es de 11 bits (módulo 2048) y los bits 7:3 de `$D801` (área,
+  plano, banco) no cambian.
+- `$D82F`, lectura: igual, devolviendo el dato (plano `fase` en los patrones) antes de
+  avanzar.
+- Durante el setup (`BUSY`) las lecturas devuelven un valor sin definir (el emulador da 0)
+  y la dirección avanza igual.
+- Toda lectura del CPU en `$D82F` cuenta, incluidas las lecturas fantasma del 6502.
 
 ---
 

@@ -714,6 +714,32 @@ for (;;) {
 - `SOLID_HIT` usa en el VBLANK el scroll de la línea 239.
 - Necesita el core con tabla por línea: en uno anterior no hace nada.
 
+### Leer la VRAM y escribir bloques (core Fase 27)
+
+El puerto de la VRAM también se **lee**, y `$D82F` avanza solo después de cada acceso
+(el paso se fija con `vc_vram_step`; 1 al arrancar, 64 = una celda hacia abajo):
+
+```c
+uint8_t t = vc_read(VC_AREA_TILEMAP, fila * 64 + col);   /* que tile hay en la celda */
+if (vc_read(VC_AREA_ATTR, fila * 64 + col) & VC_ATTR_SOLID) { /* pared */ }
+
+vc_write_n(VC_AREA_TILEMAP, fila * 64, linea, 40);       /* una fila entera */
+
+vc_vram_step(64);                                        /* columna nueva del scroll */
+vc_write_n(VC_AREA_TILEMAP, col, columna, 30);
+vc_vram_step(1);
+```
+
+- Con la lectura, la VRAM puede ser el mapa del juego: no hace falta una copia en RAM
+  para consultar qué hay en cada celda.
+- En los patrones (`VC_AREA_PAT_BG`, `| VC_AREA_BANK1`, `VC_AREA_PAT_SPR`) los bloques
+  van con los planos alternados: plano 0 y plano 1 de cada fila.
+- Desde ensamblador: `LDA $D802` (sin avanzar) o `LDA/STA $D82F` (avanza). Con `$D82F`
+  solo instrucciones absolutas: las indexadas y `INC`/`DEC` hacen lecturas fantasma.
+- La OAM no se lee por el puerto (da 0): se lee `VC_OAM_SHADOW`.
+- Las mismas funciones están en la ROM (monitor v3.10.0) y en `vcrom.lib`. Con un core
+  anterior la lectura no responde. Ejemplo: `examples/vramport`.
+
 ### OAM sombra
 
 La **OAM sombra** (`$D900`-`$D9EF`) es una copia de los 48 sprites (240 bytes, el mismo

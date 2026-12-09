@@ -26,6 +26,20 @@ solo el registro de cambios.
   de línea y la OAM sombra, multiplicador/divisor, colisión sprite↔sprite, fundido, 8+8
   paletas). Todas las escenas a 60 frames por segundo, probada en la placa.
 
+### Puerto de VRAM con lectura y auto-incremento (fpga-6502-16k Fase 27, monitor v3.10.0)
+
+Los programas anteriores siguen funcionando igual: `$D802` escribe como siempre y lo
+nuevo está en registros que antes no existían.
+
+- `vc_read(area, addr)`: lee un byte de la VRAM (`$D802` ahora se lee).
+- `vc_write_n` / `vc_read_n(area, addr, ptr, n)`: `n` bytes seguidos por `$D82F`, que
+  avanza solo; `vc_vram_step(paso)` fija el paso (`$D82E`; 64 = columna del mapa).
+  En los patrones los bloques van con los planos alternados.
+- `VID_STEP`, `VID_DATA_INC` y `VC_AREA_*` en `video.h`; `VID_STEP`/`VID_DATA_INC` en
+  `vc.inc`. Módulo `vram_port.s`, test `vram_port_test`.
+- Las mismas cuatro funciones en la ROM (monitor v3.10.0, tabla `V2`) y en `vcrom.lib`.
+- Nuevo ejemplo `examples/vramport` (prueba del hardware por la UART, en la placa).
+
 ### Monitor v3.9.0: todo el core de vídeo en la ROM
 
 - La ROM tiene ahora todo lo de la librería que es del core de vídeo: una segunda

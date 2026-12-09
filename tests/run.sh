@@ -58,6 +58,7 @@ run "sprite_disable apaga todo" disable_test
 run "color de la fuente"        fontcolor_test
 run "IRQ, colision, mul/div"    f23_test
 run "fundido"                   f24_test
+run "puerto de VRAM (lectura)"  vram_port_test
 
 echo "======================================="
 if [ "$fail" = "0" ]; then

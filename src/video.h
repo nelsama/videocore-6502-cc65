@@ -76,6 +76,8 @@
 #define VID_SPR_COLL    ((volatile uint8_t *)0xF021)
 #define VID_FADE        (*(volatile uint8_t *)0xF025)
 #define VID_SPR_COLL2   ((volatile uint8_t *)0xF026)
+#define VID_STEP        (*(volatile uint8_t *)0xF02E)
+#define VID_DATA_INC    (*(volatile uint8_t *)0xF02F)
 #else
 #define VID_ADDR_LO   (*(volatile uint8_t *)0xD800)  /* W: dir baja VRAM     */
 #define VID_ADDR_HI   (*(volatile uint8_t *)0xD801)  /* W: área + dir alta   */
@@ -113,6 +115,8 @@
 #define VID_SPR_COLL    ((volatile uint8_t *)0xD821)  /* R: [0..3] colisión sprite<->sprite 0-31 */
 #define VID_FADE        (*(volatile uint8_t *)0xD825) /* W: fundido: nivel 0-15, bit4 a blanco */
 #define VID_SPR_COLL2   ((volatile uint8_t *)0xD826)  /* R: [0..1] colisión de los sprites 32-47 */
+#define VID_STEP        (*(volatile uint8_t *)0xD82E) /* W: paso del auto-incremento (Fase 27)   */
+#define VID_DATA_INC    (*(volatile uint8_t *)0xD82F) /* R/W: como $D802 y después dir += paso  */
 #endif
 
 /* ===========================================================================
@@ -410,6 +414,31 @@ void     vc_set_font_color(uint8_t color);   /* 0-3; 0 = invisible           */
 
 /* --- Escritura indirecta rápida (no auto-incrementa) --- */
 void     vc_write(uint8_t area, uint16_t addr, uint8_t data);
+
+/* --- Puerto de VRAM con lectura y auto-incremento (core Fase 27) ---
+ * La VRAM se puede LEER: $D802 devuelve el dato de la dirección actual (el
+ * core lo trae por adelantado al fijar la dirección). $D82F lee o escribe y
+ * después avanza la dirección VC_VRAM_STEP posiciones (1 al arrancar; 64 =
+ * una celda hacia abajo en el mapa de 64 columnas). En los patrones $D82F
+ * alterna plano 0 / plano 1 y avanza tras el plano 1. Con $D82F usar solo
+ * instrucciones absolutas (LDA/STA $D82F): las indexadas y las de
+ * lectura-modificación-escritura hacen lecturas fantasma que también avanzan.
+ *   area = VC_AREA_TILEMAP, VC_AREA_ATTR, VC_AREA_PAT_BG (| VC_AREA_BANK1)
+ *          o VC_AREA_PAT_SPR; addr = dirección (celda = fila*64 + col; patrón:
+ *          tile*8 + fila).
+ * Ej.: leer la celda (c, f): vc_read(VC_AREA_TILEMAP, f * 64 + c)
+ *      columna de 30 celdas:  vc_vram_step(64); vc_write_n(VC_AREA_TILEMAP,
+ *                             c, col, 30); vc_vram_step(1);
+ * Con el core anterior la lectura no responde y el paso no existe. */
+#define VC_AREA_TILEMAP 0x00
+#define VC_AREA_ATTR    0x40
+#define VC_AREA_PAT_BG  0x80
+#define VC_AREA_BANK1   0x10
+#define VC_AREA_PAT_SPR 0xC8
+void     vc_vram_step(uint8_t paso);
+uint8_t  vc_read(uint8_t area, uint16_t addr);
+void     vc_write_n(uint8_t area, uint16_t addr, const uint8_t *src, uint8_t n);
+void     vc_read_n(uint8_t area, uint16_t addr, uint8_t *dst, uint8_t n);
 
 /* --- Tilemap y atributos --- */
 void     vc_put_cell(uint8_t col, uint8_t row, uint8_t tile);

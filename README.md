@@ -179,6 +179,9 @@ Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
   README.
 - **`examples/fade/`** — fundido por hardware (`vc_fade`, `vc_fade_out`): la imagen se
   funde a negro y a blanco en bucle mientras 16 bolas siguen moviéndose.
+- **`examples/vramport/`** — el puerto de VRAM con lectura y auto-incremento (Fase 27):
+  escribe y relee tilemap, atributos, columnas con paso 64 y patrones con los planos
+  alternados, y lo informa por la UART.
 - **`examples/sprites48/`** — los 48 sprites del core de la Fase 26: comprueba por la
   UART que los sprites 32-47 no molestan a un programa de 32 (SETUP, copia de la
   sombra, puerto y colisión en `$D826`-`$D827`) y después mueve 48 bolas.

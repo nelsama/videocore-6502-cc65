@@ -52,6 +52,8 @@ VID_IRQ_STAT    = VID_BASE + $20        ; R: pendientes (bit0 VBLANK, bit1 linea
 VID_SPR_COLL    = VID_BASE + $21        ; R: 4 bytes, colision sprite<->sprite 0-31 del frame anterior
 VID_FADE        = VID_BASE + $25        ; W: fundido, bits 3:0 nivel, bit 4 a blanco (Fase 24)
 VID_SPR_COLL2   = VID_BASE + $26        ; R: 2 bytes, colision de los sprites 32-47 (Fase 26)
+VID_STEP        = VID_BASE + $2E        ; W: paso del auto-incremento de $D82F (Fase 27)
+VID_DATA_INC    = VID_BASE + $2F        ; R/W: como VID_DATA y despues dir += paso
 .ifdef TEST_HOOKS
 IRQ_VEC         = $F07E                 ; en sim65 $077E podria caer en el codigo
 .else
