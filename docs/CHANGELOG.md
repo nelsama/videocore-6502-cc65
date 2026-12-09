@@ -36,6 +36,9 @@ solo el registro de cambios.
   `vcrom.lib` del monitor con los mismos nombres `vc_*` (comprobar `vc_rom_v2()`).
   Probado con `examples/irqmath` enlazado contra `vcrom.lib`.
 - La librería no cambia: sigue teniendo sus propias copias para quien la enlaza.
+- AURORA se enlaza ahora contra `vcrom.lib`: el vídeo sale de la ROM y el binario baja
+  de 21.888 a 21.225 bytes, con los mismos frames por segundo (probada en la placa y en
+  el emulador). Necesita el monitor v3.9.0; con uno anterior lo avisa y sale.
 
 ### Core de 48 sprites (fpga-6502-16k Fase 26, monitor v3.8.0)
 

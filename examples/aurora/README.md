@@ -12,6 +12,13 @@ música original de principio a fin, y todas las escenas van a 60 frames por seg
 make            # genera output/aurora.bin (unos 21 KB) y AURORA.OVL (la escena 6)
 ```
 
+**El vídeo sale de la ROM.** La demo se enlaza contra el puente `vcrom.lib` del monitor
+(`romvideo/output/vcrom.lib` de monitor_6502_TN-9k_16k, que el makefile busca en
+`../../../../monitor_6502_TN-9k_16k`; se cambia con `make MONITOR=ruta`). Las funciones
+`vc_*` saltan a la ROM API en vez de copiarse en el binario: `aurora.bin` pasa de
+21.888 a 21.225 bytes y deja 663 bytes más de RAM libre, sin cambios de velocidad.
+Antes de compilar hay que generar el puente (`cd romvideo && make` en el monitor).
+
 Cárgala en `$0800` (`XRECV 0800`, o desde la SD) y ejecútala con `R 0800`.
 Para el cubo con texturas de la escena 5, copia también **`CUBO.DAT`** a la SD, en la
 misma carpeta que la demo (por ejemplo, `XRECV 0800` y `SAVE CUBO.DAT 0800 19B4`). Sin
@@ -21,8 +28,9 @@ al arrancar y, sin él, se salta esa escena. Por la UART
 anuncia cada escena y, al terminarla, cuántos frames por segundo consiguió. `q` sale en
 cualquier momento.
 
-Necesita el core con fundido (fpga-6502-16k, Fase 24) y el monitor v3.6.0 o posterior
-(la IRQ pasa por el vector en RAM `$077E`). La escena 6 necesita además el core con
+Necesita el core con fundido (fpga-6502-16k, Fase 24) y el **monitor v3.9.0** o
+posterior, que tiene todo el vídeo en la ROM API (con uno anterior la demo lo dice por
+la UART y vuelve al monitor). La escena 6 necesita además el core con
 bancos de PSRAM (Fase 25) y el monitor v3.7.0 (ROM API `ps_load`); si falta alguno, la
 demo se la salta.
 

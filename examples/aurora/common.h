@@ -5,6 +5,9 @@
 #include "video.h"
 #include "data.h"
 
+/* vcrom.lib (puente del monitor): 1 si la ROM tiene la tabla de video "V2" */
+uint8_t vc_rom_v2(void);
+
 /* ---- patrones de fondo (>= 8: el SETUP borra los tiles 0-7) ---- */
 #define T_C1      8      /* solido color 1 */
 #define T_C2      9      /* solido color 2 */

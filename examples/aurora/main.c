@@ -269,6 +269,10 @@ int main(void) {
     const scene_t *sc;
 
     rom_uart_puts("\r\nAURORA - demo para Tang Nano 9K. 'q' sale.\r\n");
+    if (!vc_rom_v2()) {             /* el video sale de la ROM (vcrom.lib) */
+        rom_uart_puts("Necesita el monitor v3.9.0 (video en la ROM)\r\n");
+        return 0;
+    }
     vc_wait_ready();
     vc_fade(VC_FADE_MAX);
     vc_irq_install();

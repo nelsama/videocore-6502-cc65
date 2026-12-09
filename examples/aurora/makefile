@@ -26,6 +26,11 @@ BUILD_DIR  = build
 OUTPUT_DIR = output
 LD_CONFIG = aurora.cfg
 LIB       = $(ROOT)/output/vc.lib
+# Video desde la ROM (monitor v3.9.0): el puente vcrom.lib del monitor va
+# PRIMERO, asi las funciones vc_* saltan a la ROM y no se copian en el binario.
+# vc.lib queda detras solo para lo que no es de video (si hiciera falta).
+MONITOR  ?= ../../../../monitor_6502_TN-9k_16k
+VCROM     = $(MONITOR)/romvideo/output/vcrom.lib
 
 PROGRAM_NAME = aurora
 PROGRAM  = $(OUTPUT_DIR)/$(PROGRAM_NAME).bin
@@ -56,8 +61,8 @@ $(BUILD_DIR)/%.o: %.c $(HEADERS)
 $(BUILD_DIR)/%.o: %.s
 	$(CA65) $(ASFLAGS) -o $@ $<
 
-$(PROGRAM): $(OBJECTS) $(LIB) $(LD_CONFIG)
-	$(LD) $(LDFLAGS) -o $@ $(OBJECTS) $(LIB) $(CC65_HOME)/lib/none.lib
+$(PROGRAM): $(OBJECTS) $(VCROM) $(LIB) $(LD_CONFIG)
+	$(LD) $(LDFLAGS) -o $@ $(OBJECTS) $(VCROM) $(LIB) $(CC65_HOME)/lib/none.lib
 
 # 4 KB de codigo de la escena 6 ($E000) y detras sus datos
 $(OVL): $(PROGRAM) TWIST.DAT
