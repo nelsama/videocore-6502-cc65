@@ -11,7 +11,7 @@
 ;   LS_LINE solo, asi que load/fill solo fijan la linea una vez.
         .include "vc.inc"
         .export _vc_line_scroll_enable, _vc_line_scroll_set
-        .export _vc_line_scroll_load, _vc_line_scroll_fill
+        .export _vc_line_scroll_load, _vc_line_scroll_fill, _vc_line_scroll_run
 
 _vc_line_scroll_enable:
         and #$03
@@ -43,6 +43,25 @@ _vc_line_scroll_set:
         jsr popa                ; eje
         jsr sel_eje
         jmp put
+
+; void vc_line_scroll_run(uint8_t eje, uint8_t primera, uint8_t cuantas,
+;                         uint16_t valor)   (core Fase 28)
+;   El mismo valor en 'cuantas' lineas seguidas (0 = 256, sin pasar de la 255)
+;   con una sola escritura: LS_COUNT, y lo deja en 1 al salir (las demas
+;   funciones de la tabla escriben de a una linea).
+_vc_line_scroll_run:
+        sta tmp1                ; valor (A/X)
+        stx tmp2
+        jsr popa                ; cuantas
+        sta VID_LS_COUNT
+        jsr popa                ; primera
+        sta VID_LS_LINE
+        jsr popa                ; eje
+        jsr sel_eje
+        jsr put
+        lda #1
+        sta VID_LS_COUNT
+        rts
 
 _vc_line_scroll_fill:
         sta tmp1

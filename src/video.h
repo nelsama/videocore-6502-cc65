@@ -76,6 +76,7 @@
 #define VID_SPR_COLL    ((volatile uint8_t *)0xF021)
 #define VID_FADE        (*(volatile uint8_t *)0xF025)
 #define VID_SPR_COLL2   ((volatile uint8_t *)0xF026)
+#define VID_LS_COUNT    (*(volatile uint8_t *)0xF028)
 #define VID_STEP        (*(volatile uint8_t *)0xF02E)
 #define VID_DATA_INC    (*(volatile uint8_t *)0xF02F)
 #else
@@ -115,6 +116,7 @@
 #define VID_SPR_COLL    ((volatile uint8_t *)0xD821)  /* R: [0..3] colisión sprite<->sprite 0-31 */
 #define VID_FADE        (*(volatile uint8_t *)0xD825) /* W: fundido: nivel 0-15, bit4 a blanco */
 #define VID_SPR_COLL2   ((volatile uint8_t *)0xD826)  /* R: [0..1] colisión de los sprites 32-47 */
+#define VID_LS_COUNT    (*(volatile uint8_t *)0xD828) /* W: líneas por LS_HI (Fase 28; 0 = 256)  */
 #define VID_STEP        (*(volatile uint8_t *)0xD82E) /* W: paso del auto-incremento (Fase 27)   */
 #define VID_DATA_INC    (*(volatile uint8_t *)0xD82F) /* R/W: como $D802 y después dir += paso  */
 #endif
@@ -489,6 +491,12 @@ void     vc_line_scroll_set(uint8_t eje, uint8_t linea, uint16_t valor);
 void     vc_line_scroll_load(uint8_t eje, uint8_t primera, uint8_t cuantas,
                              const uint16_t *valores);      /* cuantas líneas */
 void     vc_line_scroll_fill(uint8_t eje, uint16_t valor);  /* todas las líneas */
+/* Franja (core Fase 28): el mismo valor en 'cuantas' líneas seguidas (0 = 256)
+ * con UNA escritura (LS_COUNT, $D828): una franja de parallax de 80 líneas
+ * cuesta lo mismo que una línea. Las líneas que cambian una a una (agua, calor)
+ * siguen con _set/_load. Con un core anterior solo se escribe la primera. */
+void     vc_line_scroll_run(uint8_t eje, uint8_t primera, uint8_t cuantas,
+                            uint16_t valor);
 
 /* --- Paletas programables ($D813-$D815) ---
  * Fija el puntero de entrada (0-63: ver el mapa de §5, VC_PAL_BG/VC_PAL_SPR).

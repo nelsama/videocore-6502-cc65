@@ -9,8 +9,9 @@
 > **caja negra** (registros y memoria). No necesitas conocer cómo está hecho por
 > dentro. Los ejemplos están en ensamblador (ca65 / cc65).
 
-**Versión del manual:** 3.7 (2026-12-09). **32 KB de RAM** (`$0000-$7FFF`), **4 MB
+**Versión del manual:** 3.8 (2026-12-09). **32 KB de RAM** (`$0000-$7FFF`), **4 MB
 de PSRAM** por bancos (§2.8) y **48 sprites** (§6.6).
+En 3.8: franjas en la tabla de scroll por línea: un valor en N líneas con una escritura (`LS_COUNT`, §8.3).
 En 3.7: la VRAM se lee y el puerto tiene auto-incremento (`$D82E`/`$D82F`, §2.4b).
 En 3.6: 48 sprites, compatibles con los programas de 32 (§6.6).
 En 3.5: bancos de PSRAM, con una ventana de 4 KB en `$E000` y un puerto (§2.8).
@@ -162,7 +163,7 @@ práctica:
 | `$D819` | `LS_CTRL` | W | **Tabla de scroll por línea**: bit 0 = tabla X activa, bit 1 = tabla Y activa. Ver §8.3 |
 | `$D81A` | `LS_LINE` | W | Línea lógica (0-239) que se va a escribir; avanza sola |
 | `$D81B` | `LS_LO` | W | Valor de la entrada, bits 7:0 |
-| `$D81C` | `LS_HI` | W | Bits 2:0 = bits 10:8 del valor; bit 7 = tabla (0 X, 1 Y) → **escribe la entrada y `LS_LINE++`** |
+| `$D81C` | `LS_HI` | W | Bits 2:0 = bits 10:8 del valor; bit 7 = tabla (0 X, 1 Y) → **escribe la entrada (o `LS_COUNT` entradas) y avanza `LS_LINE`** |
 | `$D81D` | `OAM_COMMIT` | W | Cualquier valor: **copia la OAM sombra a la OAM** al empezar el próximo VBLANK. Ver §6.5 |
 | `$D81E` | `IRQ_CTRL` | W | bit 0 = IRQ de VBLANK, bit 1 = IRQ de línea. Ver §11.4 |
 | `$D81F` | `IRQ_LINE` | W | Línea lógica (0-239) de la IRQ de línea; de 240 a 255 no dispara. Ver §11.4 |
@@ -170,6 +171,7 @@ práctica:
 | `$D821`-`$D824` | `SPR_COLL` | R | Sprites 0-31 que tocaron a otro en el frame anterior (bit *n* = sprite *n*). Ver §10.5 |
 | `$D825` | `FADE` | W | Fundido: bits 3:0 = nivel (0 normal, 15 negro o blanco), bit 4 = a blanco. Ver §4.6 |
 | `$D826`-`$D827` | `SPR_COLL2` | R | Lo mismo para los sprites 32-39 y 40-47. Ver §6.6 y §10.5 |
+| `$D828` | `LS_COUNT` | W | Líneas que escribe cada `LS_HI` (1 tras el reset; 0 = 256). Ver §8.3 |
 | `$D82E` | `VID_STEP` | W | Paso del auto-incremento de `$D82F` (1 tras el reset). Ver §2.4b |
 | `$D82F` | `VID_DATA_INC` | R/W | Como `$D802` y después avanza la dirección. Ver §2.4b |
 | `$D900`-`$D9EF` | `OAM_SHADOW` | R/W | **OAM sombra**: 240 bytes de lectura y escritura, mismo formato que la OAM (§6.1). Ver §6.5 |
@@ -1461,7 +1463,7 @@ y **BAND3_X lo/hi ocupan `$D80F`/`$D810`** (ver la tabla de registros de §2.1).
   (la fila 27 del mapa se solapa también con la banda media). Recuerda que la **fila 29
   puede recortarse** por overscan: para el HUD inferior usa las **filas 27-28**.
 
-### 8.3 Tabla de scroll por línea (`$D819`-`$D81C`)
+### 8.3 Tabla de scroll por línea (`$D819`-`$D81C`, `$D828`)
 
 Las bandas dan 3 cortes. La **tabla por línea** da un scroll X y/o Y **distinto para cada
 una de las 240 líneas lógicas**, que el hardware aplica solo, sin gastar CPU: parallax
@@ -1473,6 +1475,7 @@ de muchas franjas, ondas de agua o de calor, carreteras pseudo-3D, efectos de es
 | `$D81A` | `LS_LINE` | Línea (0-239) de la próxima escritura |
 | `$D81B` | `LS_LO` | Bits 7:0 del valor |
 | `$D81C` | `LS_HI` | Bits 2:0 = bits 10:8 del valor; **bit 7 = tabla** (0 = X, 1 = Y). Escribe la entrada y **avanza `LS_LINE`** (se detiene en 255) |
+| `$D828` | `LS_COUNT` | Cuántas líneas seguidas escribe cada `LS_HI` (manual 3.8). **1 tras el reset**; 0 = 256 |
 
 - Con la tabla de un **eje** activa, la línea lógica `L` usa `tabla[L]` como scroll de
   ese eje, **en vez del scroll de su banda** (`$D804`/`$D806`, `BAND2_*`, `BAND3_*`). El
@@ -1498,8 +1501,34 @@ de muchas franjas, ondas de agua o de calor, carreteras pseudo-3D, efectos de es
     LDA #$01 : STA $D819         ; activar solo la tabla X
 ```
 
-Con la librería cc65: `vc_line_scroll_enable`, `vc_line_scroll_set`,
-`vc_line_scroll_load` y `vc_line_scroll_fill`.
+**Franjas con una escritura (`LS_COUNT`, manual 3.8).** En un fondo de parallax casi
+todas las líneas repiten el valor de su franja (cielo, nubes, montañas, suelo,
+marcador); solo zonas como el agua cambian línea a línea. Con `LS_COUNT = N`, cada
+escritura de `LS_HI` copia el valor en **N líneas seguidas** desde `LS_LINE`, y
+`LS_LINE` avanza N (se detiene en 255; las líneas más allá de la 255 no se escriben).
+Una franja de 80 líneas cuesta lo mismo que una línea:
+
+```asm
+    LDA #80  : STA $D828         ; LS_COUNT: 80 líneas por escritura
+    LDA #0   : STA $D81A         ; desde la línea 0
+    LDA nub  : STA $D81B         ; scroll de las nubes
+    LDA #0   : STA $D81C         ; escribe las líneas 0-79 (LS_LINE pasa a 80)
+    LDA cer  : STA $D81B
+    LDA #0   : STA $D81C         ; líneas 80-159, otra franja
+    LDA #1   : STA $D828         ; LS_COUNT = 1: el agua, línea a línea
+```
+
+- El core copia el valor a **una línea por ciclo de 27 MHz** (256 líneas = 9,5 µs) sin
+  detener al CPU, y guarda hasta **4 escrituras en cola** mientras copia. Una franja de
+  menos de ~95 líneas termina antes de que el CPU pueda escribir la siguiente; con 4 en
+  cola no se pierde ninguna aunque se llenen las dos tablas enteras seguidas.
+- `LS_COUNT` se mantiene hasta que se vuelve a escribir: **déjalo en 1** antes de volver
+  a escribir línea a línea (las funciones de la librería y de la ROM lo esperan así).
+- Con el core anterior `LS_COUNT` no existe y cada `LS_HI` escribe una sola línea.
+
+Con la librería cc65 (y en la ROM API): `vc_line_scroll_enable`, `vc_line_scroll_set`,
+`vc_line_scroll_load`, `vc_line_scroll_fill` y `vc_line_scroll_run(eje, primera,
+cuantas, valor)`, que escribe una franja y deja `LS_COUNT` en 1.
 
 ---
 
@@ -2492,6 +2521,7 @@ del resto del manual pareciera contradecir este apéndice, manda el apéndice.
 | Bancos de PSRAM `$C060-$C06F`, `$E000-$EFFF` | No existían (`$E000` leía basura) | 4 MB por ventana y puerto | Ver §B.11 (manual 3.5) |
 | Sprites | 32 | **48** (los 32-47 en `$D9A0-$D9EF`, puerto 160-239, colisión `$D826-$D827`) | Ver §B.12 (manual 3.6) |
 | Lectura de la VRAM y auto-incremento | `$D802` solo escritura | `$D802` se lee; `$D82E` paso, `$D82F` avanza | Ver §B.13 (manual 3.7) |
+| Franjas en la tabla por línea | una línea por `LS_HI` | `LS_COUNT` (`$D828`): N líneas por `LS_HI` | Ver §B.14 (manual 3.8) |
 
 **No cambian:** direcciones y formato de registros, OAM, patrones, tilemap, atributos,
 paletas, scroll, bandas, `SOLID_HIT`, `SETUP`, fuente y tiempos de vídeo.
@@ -2834,6 +2864,17 @@ c2 = (FADE & 0x10) ? 15 - y(15 - c) : y(c);
 - Durante el setup (`BUSY`) las lecturas devuelven un valor sin definir (el emulador da 0)
   y la dirección avanza igual.
 - Toda lectura del CPU en `$D82F` cuenta, incluidas las lecturas fantasma del 6502.
+
+### B.14 Franjas en la tabla de scroll por línea (manual 3.8)
+
+- `$D828` (W): `LS_COUNT = dato` (reset 1). `n = LS_COUNT`, o 256 si vale 0.
+- Escribir `$D81C`: `tabla[LS_HI.7][LS_LINE + i] = valor` para `i = 0..n-1` mientras
+  `LS_LINE + i <= 255`; después `LS_LINE = min(255, LS_LINE + n)`. Con `n = 1` es lo de
+  siempre.
+- El core lo copia a 1 línea por ciclo de 27 MHz, con una cola de 4 escrituras: para
+  el CPU es instantáneo y se puede emular así. Una línea que se esté dibujando mientras
+  se copia toma el valor viejo o el nuevo, igual que al escribir la tabla a mitad de
+  imagen.
 
 ---
 

@@ -179,6 +179,9 @@ Hay siete ejemplos en `examples/`, cada uno con su propio makefile:
   README.
 - **`examples/fade/`** — fundido por hardware (`vc_fade`, `vc_fade_out`): la imagen se
   funde a negro y a blanco en bucle mientras 16 bolas siguen moviéndose.
+- **`examples/lsrun/`** — franjas en la tabla de scroll por línea (Fase 28,
+  `vc_line_scroll_run`): pruebas por la UART, la medida de tiempo frente a escribir
+  línea a línea y una demo de 5 franjas de parallax con agua.
 - **`examples/vramport/`** — el puerto de VRAM con lectura y auto-incremento (Fase 27):
   escribe y relee tilemap, atributos, columnas con paso 64 y patrones con los planos
   alternados, y lo informa por la UART.

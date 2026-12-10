@@ -26,6 +26,17 @@ solo el registro de cambios.
   de línea y la OAM sombra, multiplicador/divisor, colisión sprite↔sprite, fundido, 8+8
   paletas). Todas las escenas a 60 frames por segundo, probada en la placa.
 
+### Franjas en la tabla de scroll por línea (fpga-6502-16k Fase 28, monitor v3.11.0)
+
+- `vc_line_scroll_run(eje, primera, cuantas, valor)`: el mismo valor en `cuantas`
+  líneas seguidas con una sola escritura (`LS_COUNT`, `$D828`); deja `LS_COUNT` en 1.
+  Un fondo de parallax de 5 franjas cuesta 5 escrituras en vez de 240.
+- `VID_LS_COUNT` en `video.h` y `vc.inc`. Test `ls_run_test`.
+- La misma función en la ROM (monitor v3.11.0, tabla `V2`) y en `vcrom.lib`.
+- Nuevo ejemplo `examples/lsrun` (pruebas por la UART, medida de tiempo y demo de
+  parallax). En la placa, la tabla X entera línea a línea tarda 2.750 µs; 5 franjas
+  + 40 líneas de agua, 977 µs.
+
 ### Puerto de VRAM con lectura y auto-incremento (fpga-6502-16k Fase 27, monitor v3.10.0)
 
 Los programas anteriores siguen funcionando igual: `$D802` escribe como siempre y lo

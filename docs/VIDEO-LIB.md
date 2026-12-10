@@ -714,6 +714,24 @@ for (;;) {
 - `SOLID_HIT` usa en el VBLANK el scroll de la línea 239.
 - Necesita el core con tabla por línea: en uno anterior no hace nada.
 
+### Franjas en la tabla de scroll por línea (core Fase 28)
+
+En un fondo de parallax casi todas las líneas repiten el valor de su franja. Con
+`vc_line_scroll_run` cada franja es **una** escritura:
+
+```c
+vc_line_scroll_run(VC_LS_X, 0,   48, cielo_x);    /* líneas 0-47   */
+vc_line_scroll_run(VC_LS_X, 48,  64, montes_x);   /* líneas 48-111 */
+vc_line_scroll_run(VC_LS_X, 112, 88, suelo_x);    /* líneas 112-199 */
+vc_line_scroll_load(VC_LS_X, 200, 40, agua);      /* el agua, línea a línea */
+```
+
+- `cuantas` = 0 significa 256. No pasa de la línea 255.
+- Deja `LS_COUNT` en 1, que es lo que esperan `_set`, `_load` y `_fill`. Si escribes
+  `VID_LS_COUNT` a mano, vuélvelo a 1 antes de usarlas.
+- Con un core anterior solo se escribe la primera línea de la franja.
+- Ejemplo: `examples/lsrun`.
+
 ### Leer la VRAM y escribir bloques (core Fase 27)
 
 El puerto de la VRAM también se **lee**, y `$D82F` avanza solo después de cada acceso

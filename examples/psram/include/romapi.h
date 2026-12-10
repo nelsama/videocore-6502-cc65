@@ -920,7 +920,8 @@ typedef struct {
     (*(const uint8_t*)0xBDC0 == 0x56 && *(const uint8_t*)0xBDC1 == 0x32 && \
      *(const uint8_t*)0xBDC2 != 0)
 /* Version de la tabla V2: 1 = v3.9.0; 2 = v3.10.0, con el puerto de VRAM
- * (rom_vc_vram_step/read/write_n/read_n; necesitan el core de la Fase 27) */
+ * (rom_vc_vram_step/read/write_n/read_n; necesitan el core de la Fase 27);
+ * 3 = v3.11.0, con rom_vc_line_scroll_run (core de la Fase 28) */
 #define rom_vc_v2_version() (*(const uint8_t*)0xBDC2)
 
 /* Variables de la ROM (direcciones fijas) */
@@ -940,6 +941,7 @@ typedef struct {
 #define ROMAPI_VC_READ                 0xBDE1
 #define ROMAPI_VC_WRITE_N              0xBDE4
 #define ROMAPI_VC_READ_N               0xBDE7
+#define ROMAPI_VC_LINE_SCROLL_RUN      0xBDEA
 
 #define rom_vc_irq_install() \
     (((void (*)(void))ROMAPI_VC_IRQ_INSTALL)())
@@ -975,6 +977,11 @@ typedef struct {
      *(volatile uint16_t*)0xF2 = (uint16_t)(addr), \
      *(volatile uint8_t*)0xF4 = (uint8_t)(area), \
      ((void (*)(uint8_t))ROMAPI_VC_READ_N)((uint8_t)(n)))
+#define rom_vc_line_scroll_run(eje, primera, cuantas, valor) \
+    (*(volatile uint8_t*)0xF0 = (uint8_t)(cuantas), \
+     *(volatile uint8_t*)0xF1 = (uint8_t)(primera), \
+     *(volatile uint8_t*)0xF2 = (uint8_t)(eje), \
+     ((void (*)(uint16_t))ROMAPI_VC_LINE_SCROLL_RUN)((uint16_t)(valor)))
 /* VIDEO-FIN */
 
 #endif /* ROMAPI_H */
