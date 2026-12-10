@@ -1267,7 +1267,7 @@ sprite_put:
 
 ### 6.5 OAM sombra (`$D900`-`$D9EF`) y copia en el VBLANK (`$D81D`)
 
-Escribir los 32 sprites por el puerto indirecto cuesta unos 2.000-2.900 ciclos de CPU
+Escribir 32 sprites por el puerto indirecto cuesta unos 2.000-2.900 ciclos de CPU (48: ~1,5×)
 y, para que no se vean sprites a medias, hay que hacerlo dentro del VBLANK. La **OAM
 sombra** es una segunda copia de la OAM (240 bytes, el mismo formato de 5 bytes por
 sprite de §6.1) que se **lee y se escribe como memoria normal**, sin el puerto, en
